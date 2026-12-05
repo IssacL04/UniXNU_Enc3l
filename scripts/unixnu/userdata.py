@@ -21,6 +21,7 @@ are decrypted when the IPSW ships them as AEA, and are checked against the pins 
 decoded by udif.py on other hosts. Nothing is flashed: the report prints the fastboot command, to be run by the user.
 """
 import contextlib
+import fcntl
 import hashlib
 import json
 import platform
@@ -28,6 +29,7 @@ import plistlib
 import re
 import struct
 import subprocess
+import tempfile
 from pathlib import Path
 
 from . import udif
@@ -129,11 +131,14 @@ def build(ctx, dry_run=False):
             log(f'userdata: {window["name"]} would be extracted from {name} ({size >> 20} MiB)')
         log(f'userdata: {partition} bytes [{start}, {end}), dry run, nothing extracted or written')
         return None
-    sources = [(window['name'], source.disk_image(window['component'])) for window in windows]
     layout, cursor = [], MIB
-    for name, dmg in sources:
+    root = ctx.board.get('root', {})
+    pins = {'OS': root.get('os_image_sha256'), 'Cryptex1,SystemOS': root.get('systemos_image_sha256')}
+    for window in windows:
+        name, component = window['name'], window['component']
+        dmg = source.disk_image(component)
         size = image_size(dmg)
-        layout.append((name, cursor, size))
+        layout.append((name, cursor, size, dmg, pins.get(component)))
         cursor += (size + MIB - 1) // MIB * MIB
     objects = []
     for spec_text in getattr(ctx.args, 'object', None) or []:
@@ -154,14 +159,34 @@ def build(ctx, dry_run=False):
     log(f'userdata: image {total} bytes ({total / 2**30:.2f} GiB), {partition} bytes [{start}, {end})')
     if total > end - start:
         raise Error('the image is larger than the selected userdata window')
-    for name, dmg in sources:
-        log(f'userdata: {name} from {dmg.name}')
     out, image, report = paths(ctx)
     out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        candidate = Path(tmp) / image.name
+        data = write_image(candidate, total, layout, objects)
+        data.update(userdata_bytes=capacity, partition=partition, partition_offset_bytes=start,
+                    partition_limit_bytes=end, source='remote' if source.remote else 'local', hardware_tested=False)
+        if start == 0 and end == capacity:
+            data['flash_command'] = f'fastboot flash {partition} {image}'
+        receipt = Path(tmp) / report.name
+        receipt.write_text(json.dumps(data, indent=2) + '\n')
+        # Concurrent builders may prepare independently. Publish each completed pair in order.
+        with (out / '.publish.lock').open('a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            candidate.replace(image)
+            receipt.replace(report)
+    log(f'userdata: {image}')
+    if 'flash_command' in data:
+        log(f'flash it yourself with: {data["flash_command"]}')
+    return image
+
+
+def write_image(image, total, layout, objects):
     entries = []
     with image.open('wb') as target:
         target.truncate(total)
-        for (name, offset, size), (_, dmg) in zip(layout, sources):
+        for name, offset, size, dmg, expected in layout:
+            log(f'userdata: {name} from {dmg.name}')
             digest = hashlib.sha256()
             target.seek(offset)
             done = 0
@@ -172,6 +197,8 @@ def build(ctx, dry_run=False):
                     done += len(data)
             if done != size:
                 raise Error(f'{dmg.name}: {done} bytes of raw disk, expected {size}')
+            if expected is not None and digest.hexdigest() != expected:
+                raise Error(f'{name}: raw image SHA-256 {digest.hexdigest()} differs from the root profile pin {expected}')
             entries.append((name, offset, size, digest.digest()))
             log(f'userdata: {name} {size} bytes at {offset:#x} sha256 {digest.hexdigest()}')
         object_entries = []
@@ -194,15 +221,6 @@ def build(ctx, dry_run=False):
         header[4064:4096] = hashlib.sha256(bytes(header[:4064])).digest()
         target.seek(0)
         target.write(header)
-    data = {'image_bytes': total, 'image_sha256': sha256_file(image), 'manifest_sha256': hashlib.sha256(bytes(header)).hexdigest(),
+    return {'image_bytes': total, 'image_sha256': sha256_file(image), 'manifest_sha256': hashlib.sha256(bytes(header)).hexdigest(),
             'windows': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in entries],
-            'objects': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in object_entries],
-            'userdata_bytes': capacity, 'partition': partition, 'partition_offset_bytes': start, 'partition_limit_bytes': end,
-            'source': 'remote' if source.remote else 'local', 'hardware_tested': False}
-    if start == 0 and end == capacity:
-        data['flash_command'] = f'fastboot flash {partition} {image}'
-    report.write_text(json.dumps(data, indent=2) + '\n')
-    log(f'userdata: {image}')
-    if 'flash_command' in data:
-        log(f'flash it yourself with: {data["flash_command"]}')
-    return image
+            'objects': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in object_entries]}

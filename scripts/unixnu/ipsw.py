@@ -26,6 +26,14 @@ from .util import Error, expand, log, lzfse, sha256_file, tool
 CHUNK = 8 << 20
 
 
+def cache_receipt(path):
+    try:
+        data = json.loads(path.read_text())
+    except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 class RangeFile(io.RawIOBase):
     """A read-only seekable view of a remote file, fetched with HTTP range requests and a small block cache."""
 
@@ -145,27 +153,36 @@ class Ipsw:
         destination = self.cache / Path(name).name
         pin = self.config.get('sha256', {}).get(Path(name).name)
         record = destination.with_suffix(destination.suffix + '.json')
+        cached = cache_receipt(record)
+        verified = None
         if destination.is_file() and destination.stat().st_size == size:
-            if pin is None or (record.is_file() and json.loads(record.read_text()).get('sha256') == pin) or sha256_file(destination) == pin:
-                return destination
-            destination.unlink()
+            actual = sha256_file(destination)
+            if actual == (pin or cached.get('sha256')):
+                if (cached.get('member'), cached.get('component'), cached.get('size'), cached.get('sha256')) == (
+                        name, component, size, actual):
+                    return destination
+                verified = actual
         self.cache.mkdir(parents=True, exist_ok=True)
-        partial = destination.with_suffix(destination.suffix + '.partial')
-        digest = hashlib.sha256()
-        log(f'ipsw: extracting {component} ({name}, {size >> 20} MiB)')
-        with self.zip.open(name) as source, partial.open('wb') as target:
-            while chunk := source.read(CHUNK):
-                target.write(chunk)
-                digest.update(chunk)
-        if partial.stat().st_size != size:
-            partial.unlink()
-            raise Error(f'incomplete extraction of {name}')
-        if pin and digest.hexdigest() != pin:
-            partial.unlink()
-            raise Error(f'{name} differs from the pinned sha256 of board.toml [ipsw.sha256]: {digest.hexdigest()}')
-        partial.rename(destination)
-        record.write_text(json.dumps({'component': component, 'member': name, 'size': size, 'sha256': digest.hexdigest(),
-                                      'source': 'remote' if self.remote else 'local'}, indent=2) + '\n')
+        with tempfile.TemporaryDirectory(dir=self.cache) as tmp:
+            partial = Path(tmp) / destination.name
+            if verified is None:
+                digest = hashlib.sha256()
+                log(f'ipsw: extracting {component} ({name}, {size >> 20} MiB)')
+                with self.zip.open(name) as source, partial.open('wb') as target:
+                    while chunk := source.read(CHUNK):
+                        target.write(chunk)
+                        digest.update(chunk)
+                verified = digest.hexdigest()
+                if partial.stat().st_size != size:
+                    raise Error(f'incomplete extraction of {name}')
+                if pin and verified != pin:
+                    raise Error(f'{name} differs from the pinned sha256 of board.toml [ipsw.sha256]: {verified}')
+            receipt = Path(tmp) / record.name
+            receipt.write_text(json.dumps({'component': component, 'member': name, 'size': size, 'sha256': verified,
+                                           'source': 'remote' if self.remote else 'local'}, indent=2) + '\n')
+            if partial.exists():
+                partial.replace(destination)
+            receipt.replace(record)
         return destination
 
     def read(self, component):
@@ -186,11 +203,11 @@ def decrypt_aea(path):
     """
     out = path.with_suffix('')
     record = out.with_suffix(out.suffix + '.json')
-    if out.is_file() and record.is_file():
-        data = json.loads(record.read_text())
-        if data.get('aea_sha256') == json.loads(path.with_suffix(path.suffix + '.json').read_text()).get('sha256') \
-                and data.get('size') == out.stat().st_size:
-            return out
+    source = json.loads(path.with_suffix(path.suffix + '.json').read_text())
+    data = cache_receipt(record)
+    if (out.is_file() and data.get('aea_sha256') == source['sha256'] and data.get('size') == out.stat().st_size
+            and sha256_file(out) == data.get('sha256')):
+        return out
     ipsw = tool('ipsw', 'install the ipsw CLI to decode Apple Encrypted Archives')
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         partial = Path(tmp) / out.name
@@ -207,10 +224,11 @@ def decrypt_aea(path):
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode or not partial.is_file() or partial.stat().st_size == 0:
             raise Error(f'AEA decoding failed for {path.name} (exit {result.returncode})')
+        receipt = Path(tmp) / record.name
+        receipt.write_text(json.dumps({'member': source['member'], 'aea_sha256': source['sha256'],
+                                       'size': partial.stat().st_size, 'sha256': sha256_file(partial)}, indent=2) + '\n')
         partial.replace(out)
-    source = json.loads(path.with_suffix(path.suffix + '.json').read_text())
-    record.write_text(json.dumps({'member': source.get('member'), 'aea_sha256': source.get('sha256'),
-                                  'size': out.stat().st_size, 'sha256': sha256_file(out)}, indent=2) + '\n')
+        receipt.replace(record)
     return out
 
 
