@@ -687,7 +687,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "a29c3d6a4eb587dbbe646720b35d16126b67886e"
+revision = "f440a04e2347124e7b2f7ffffa3bd453ee2acb5b"
 source_files = ["ArmDTPlatform.cpp", "PlatformHalt.h", "PlatformRtc.h"]
 
 [[component]]
@@ -879,8 +879,8 @@ repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
 revision = "c888efd3ce1b817d13f28783a77cf689cb2255c9"
 path = "drivers/PaganiAdsp"
 hardware = ["OnePlus 13T PKX110", "SM8750"]
-os_abi = ["ipados-17.7.11-21H461"]
-board_dependencies = ["ADSP firmware on modem_a (read in place, never in the image)", "Stage7Probe calls pagani_adsp_start", "pagani-adsp=1"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
+board_dependencies = ["ADSP firmware on modem_a (read in place, never in the image)", "21H461 Stage7Probe or 22H384 ArmDTPlatform starts the ADSP", "22H384 standalone archive uses the three SM8750 power sources from the same pinned board driver bundle", "pagani-adsp=1"]
 verified_devices = []
 dependencies = ["Adreno830", "NativeUfs"]
 source_files = ["PaganiAdsp.cpp", "AdspCore.c", "AdspQrtr.c", "AdspPlatform.c", "AdspFirmware.c", "QcomSmem.c", "QcomSmp2p.c", "QcomGlink.c", "QcomQrtr.c", "QcomMdt.c", "FatVolume.c"]
@@ -888,6 +888,11 @@ runtime_identifiers = ["PaganiAdsp", "pagani_adsp_start", "pagani_adsp_channel",
 build_stage = "kernel"
 build = ["{component}/scripts/build-pagani-adsp.py", "--append-to", "{tree}/build/adreno830/libAdreno830.a"]
 outputs = ["build/pagani-adsp/libPaganiAdsp.a"]
+
+[component.os_overrides."ios-18.7.11-22H384"]
+revision = "f440a04e2347124e7b2f7ffffa3bd453ee2acb5b"
+dependencies = ["NativeUfs", "PaganiArmCpu", "PaganiArmDTPlatform"]
+build = ["{component}/scripts/build-pagani-adsp.py", "--darwin24"]
 
 [[component]]
 id = "PaganiAudio"
@@ -928,9 +933,9 @@ build = ["{component}/scripts/build-pagani-battery.py", "--append-to", "{tree}/b
 outputs = ["build/pagani-battery/libPaganiBattery.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "932eb960778810f60ea3b5d1a095c7312056b9d3"
-dependencies = ["PaganiArmDTPlatform"]
-build = ["{component}/scripts/build-pagani-battery.py", "--builtin", "--without-adsp"]
+revision = "f440a04e2347124e7b2f7ffffa3bd453ee2acb5b"
+dependencies = ["PaganiArmDTPlatform", "PaganiAdsp"]
+build = ["{component}/scripts/build-pagani-battery.py", "--builtin", "--board-adsp"]
 
 [[component]]
 id = "PaganiHaptics"

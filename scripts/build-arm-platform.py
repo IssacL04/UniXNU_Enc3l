@@ -37,6 +37,8 @@ def main():
         output.mkdir(parents=True, exist_ok=True)
         obj = output / f'{driver}.o'
         command = compile_command(record, root / 'drivers' / ('Pagani' + driver) / f'{driver}.cpp', obj)
+        if driver == 'ArmDTPlatform' and os.environ.get('XNU_PAGANI_ADSP') == '1' and os.environ.get('UNIXNU_IOS_VERSION') == '18.0':
+            command.extend(['-DXNU_PAGANI_ADSP=1', '-I', str(root / 'drivers/PaganiAdsp')])
         if driver == 'ArmDTPlatform' and os.environ.get('XNU_PAGANI_HAPTICS') == '1':
             command.extend(['-DXNU_PAGANI_HAPTICS=1', '-I', str(root / 'drivers/PaganiHaptics')])
         if driver == 'ArmDTPlatform' and os.environ.get('XNU_PAGANI_TORCH') == '1':

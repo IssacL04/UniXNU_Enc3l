@@ -261,6 +261,14 @@ if [ "${XNU_PAGANI_TOUCH:-0}" = 1 ]; then
   PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_TOUCH=1"
 fi
 PAGANI_HID_REPORTS=0
+PAGANI_ADSP=0
+if [ "$IOS_VERSION" = 18.0 ] && [ "${XNU_PAGANI_ADSP:-0}" = 1 ]; then
+  if [ "${XNU_NATIVE_UFS:-0}" != 1 ] || [ "$ARM_DT_PLATFORM" != 1 ] || [ "${XNU_ARMCPU:-0}" != 1 ]; then
+    echo "Darwin 24 PaganiAdsp requires native UFS, ArmCpu and ArmDTPlatform" >&2
+    exit 1
+  fi
+  PAGANI_ADSP=1
+fi
 PAGANI_MOTION=0
 if [ "$IOS_VERSION" = 18.0 ] && [ "${XNU_PAGANI_MOTION:-0}" = 1 ]; then
   PAGANI_MOTION=1
@@ -684,6 +692,12 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$BATTERY_ARCHIVE"
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $BATTERY_ARCHIVE"
   fi
+  if [ "$PAGANI_ADSP" = 1 ]; then
+    ADSP_ARCHIVE=$ROOT/build/pagani-adsp/libPaganiAdsp.a
+    test -f "$ADSP_ARCHIVE"
+    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES $ADSP_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $ADSP_ARCHIVE"
+  fi
   if [ "${XNU_PAGANI_HAPTICS:-0}" = 1 ]; then
     HAPTICS_ARCHIVE=$ROOT/build/pagani-haptics/libPaganiHaptics.a
     test -f "$HAPTICS_ARCHIVE"
@@ -874,6 +888,7 @@ python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE
   "${XNU_NATIVE_VIRTIO_BLOCK:-0}" "${XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE:-$ROOT/build/virtio-mmio-block/libVirtioMmioBlock.a}" \
   "$OWNER_ROOT_PROBE" "${XNU_VERIFIED_ROOT_ARCHIVE:-$ROOT/build/verified-root-xnu/libVerifiedRootProbe.a}" \
   "$NATIVE_RAM_BLOCK" "${XNU_NATIVE_RAM_BLOCK_ARCHIVE:-$ROOT/build/ram-block/libRamBlock.a}" \
+  "$PAGANI_ADSP" "$ROOT/build/pagani-adsp/libPaganiAdsp.a" \
   "${XNU_PAGANI_BATTERY:-0}" "$ROOT/build/pagani-battery/libPaganiBattery.a" \
   "${XNU_PAGANI_HAPTICS:-0}" "$ROOT/build/pagani-haptics/libPaganiHaptics.a" \
   "${XNU_PAGANI_TORCH:-0}" "$ROOT/build/pagani-torch/libPaganiTorch.a" \
