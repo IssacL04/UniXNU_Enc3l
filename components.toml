@@ -830,7 +830,7 @@ source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h
 runtime_identifiers = ["PaganiButtons", "PaganiTouch", "PaganiGeniTouchController"]
 build_stage = "kernel"
 build = ["check-ios18-hid.py", "--kernelcache", "{kernelcache}"]
-outputs = ["build/pagani-input/libPaganiButtons.a", "build/pagani-input/libPaganiTouch.a"]
+outputs = ["build/pagani-input/libPaganiButtons.a", "build/pagani-input/libPaganiTouch.a", "build/pagani-input/libIOHIDReportSupport.a"]
 
 [[component]]
 id = "PaganiPanel"
