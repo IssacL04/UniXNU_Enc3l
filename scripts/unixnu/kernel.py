@@ -167,14 +167,14 @@ def build_archives(ctx, env):
             spec = entry
             module = ctx.modules[(spec['kind'], spec['id'])]
             replacements = {'tree': str(ctx.tree), 'component': str(module.path), 'out': str(ctx.work)}
-            parts = [part.format(**replacements) for part in spec['build']]
+            parts = [part if part == '{kernelcache}' else part.format(**replacements) for part in spec['build']]
             label = f'component-{spec["id"]}'
         else:
             parts = shlex.split(entry)
             label = f'archive-{index:02d}-{Path(parts[0]).stem}'
-            if '{kernelcache}' in parts:
-                cache = donor_kernelcache(ctx, ctx.board['kernel']['prelink'])
-                parts = [str(cache) if part == '{kernelcache}' else part for part in parts]
+        if '{kernelcache}' in parts:
+            cache = donor_kernelcache(ctx, ctx.board['kernel']['prelink'])
+            parts = [str(cache) if part == '{kernelcache}' else part for part in parts]
         executable = Path(parts[0])
         if executable.suffix in ('.py', '.sh'):
             script = executable if executable.is_absolute() else ctx.tree / 'scripts' / executable

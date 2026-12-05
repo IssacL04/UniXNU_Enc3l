@@ -805,7 +805,7 @@ repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
 revision = "9eb564fea1a3d479d62206c12644842a4b007e22"
 path = "drivers/PaganiInput"
 hardware = ["OnePlus 13T PKX110"]
-os_abi = ["ipados-17.7.11-21H461"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
 board_dependencies = ["PaganiPeripherals.h", "SM8750 retained clocks and firmware state"]
 verified_devices = []
 dependencies = ["QcomGeniSpi", "Sm8750Platform", "NativePrelink", "BootProgress"]
@@ -814,6 +814,15 @@ runtime_identifiers = ["PaganiInput"]
 build_stage = "embedded"
 build = []
 outputs = []
+
+[component.os_overrides."ios-18.7.11-22H384"]
+revision = "2ea744eb26ccc3a0e65b167a334fac177e62a297"
+dependencies = ["Sm8750Platform", "PaganiArmDTPlatform"]
+source_files = ["PaganiButtons.cpp", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
+runtime_identifiers = ["PaganiButtons"]
+build_stage = "kernel"
+build = ["check-ios18-hid.py", "--kernelcache", "{kernelcache}"]
+outputs = ["build/pagani-input/libPaganiButtons.a"]
 
 [[component]]
 id = "PaganiPanel"

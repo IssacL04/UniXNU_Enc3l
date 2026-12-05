@@ -251,6 +251,9 @@ fi
 if [ "${XNU_PAGANI_BATTERY:-0}" = 1 ]; then
   PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_BATTERY=1"
 fi
+if [ "${XNU_PAGANI_BUTTONS:-0}" = 1 ]; then
+  PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_BUTTONS=1"
+fi
 EXTRA_MAKE_ARGS+=("KernelConfigTables.cpo_CFLAGS_ADD=$PERSONALITY_CFLAGS")
 TRUST_CACHE_MODE=${XNU_TRUST_CACHE_RUNTIME:-0}
 if [ "$TRUST_CACHE_MODE" != 0 ] && [ "$TRUST_CACHE_MODE" != 1 ]; then
@@ -666,6 +669,12 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$BATTERY_ARCHIVE"
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $BATTERY_ARCHIVE"
   fi
+  if [ "${XNU_PAGANI_BUTTONS:-0}" = 1 ]; then
+    BUTTONS_ARCHIVE=$ROOT/build/pagani-input/libPaganiButtons.a
+    test -f "$BUTTONS_ARCHIVE"
+    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$BUTTONS_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $BUTTONS_ARCHIVE"
+  fi
   if [ "${XNU_NATIVE_UFS:-0}" = 1 ]; then
     UFS_ARCHIVE=${XNU_NATIVE_UFS_ARCHIVE:-$ROOT/build/sheng-ufs/libShengUfs.a}
     test -f "$UFS_ARCHIVE"
@@ -815,6 +824,7 @@ python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE
   "$OWNER_ROOT_PROBE" "${XNU_VERIFIED_ROOT_ARCHIVE:-$ROOT/build/verified-root-xnu/libVerifiedRootProbe.a}" \
   "$NATIVE_RAM_BLOCK" "${XNU_NATIVE_RAM_BLOCK_ARCHIVE:-$ROOT/build/ram-block/libRamBlock.a}" \
   "${XNU_PAGANI_BATTERY:-0}" "$ROOT/build/pagani-battery/libPaganiBattery.a" \
+  "${XNU_PAGANI_BUTTONS:-0}" "$ROOT/build/pagani-input/libPaganiButtons.a" \
   "$ADRENO_FIRMWARE_PROBE" "$ROOT/build/adreno-firmware-probe/libAdrenoFirmwareProbe.a" \
   "$ADRENO_PM4_PROBE" "$ROOT/build/adreno-pm4-probe/libAdrenoPM4Probe.a" \
   "$SMMU4K_PROBE" "$ROOT/build/smmu4k-probe/libArmSmmu4KProbe.a" \

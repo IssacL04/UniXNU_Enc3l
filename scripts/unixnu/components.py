@@ -15,8 +15,10 @@ def catalog(ctx):
         if not identifier or identifier in result:
             raise Error(f'components.toml: missing or duplicate component id {identifier!r}')
         override = entry.get('os_overrides', {}).get(profile, {})
-        if override.keys() - {'build', 'dependencies', 'revision'}:
-            raise Error(f'{identifier}: OS overrides support build, dependencies and revision')
+        unsupported = override.keys() - {'build', 'build_stage', 'source_files', 'runtime_identifiers',
+                                         'outputs', 'dependencies', 'revision'}
+        if unsupported:
+            raise Error(f'{identifier}: unsupported OS-specific component fields: {", ".join(sorted(unsupported))}')
         result[identifier] = {**entry, **override}
     return result
 
