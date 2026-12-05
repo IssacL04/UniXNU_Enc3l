@@ -687,7 +687,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "f440a04e2347124e7b2f7ffffa3bd453ee2acb5b"
+revision = "4de9c2d1f9835430a1e88c15f07aae88cc8e96e0"
 source_files = ["ArmDTPlatform.cpp", "PlatformHalt.h", "PlatformRtc.h"]
 
 [[component]]
@@ -824,7 +824,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "640b1788d8900f9192440ec21ee391292d6508c7"
+revision = "4de9c2d1f9835430a1e88c15f07aae88cc8e96e0"
 dependencies = ["QcomGeniSpi", "Sm8750Platform", "PaganiArmDTPlatform", "PaganiSensors"]
 source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h", "PaganiGeniTouchController.cpp", "TouchDma.h", "TouchBoard.h", "TouchDmaCache.h", "TouchGeniIdle.h", "Drv2Lock.h", "S3910Geni.c", "S3910Geni.h", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
 runtime_identifiers = ["PaganiButtons", "PaganiTouch", "PaganiGeniTouchController"]
@@ -890,7 +890,7 @@ build = ["{component}/scripts/build-pagani-adsp.py", "--append-to", "{tree}/buil
 outputs = ["build/pagani-adsp/libPaganiAdsp.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "f440a04e2347124e7b2f7ffffa3bd453ee2acb5b"
+revision = "4de9c2d1f9835430a1e88c15f07aae88cc8e96e0"
 dependencies = ["NativeUfs", "PaganiArmCpu", "PaganiArmDTPlatform"]
 build = ["{component}/scripts/build-pagani-adsp.py", "--darwin24"]
 
@@ -933,7 +933,7 @@ build = ["{component}/scripts/build-pagani-battery.py", "--append-to", "{tree}/b
 outputs = ["build/pagani-battery/libPaganiBattery.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "f440a04e2347124e7b2f7ffffa3bd453ee2acb5b"
+revision = "4de9c2d1f9835430a1e88c15f07aae88cc8e96e0"
 dependencies = ["PaganiArmDTPlatform", "PaganiAdsp"]
 build = ["{component}/scripts/build-pagani-battery.py", "--builtin", "--board-adsp"]
 
@@ -972,7 +972,7 @@ revision = "c888efd3ce1b817d13f28783a77cf689cb2255c9"
 path = "drivers/PaganiSensors"
 hardware = ["OnePlus 13T PKX110", "SM8750"]
 os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
-board_dependencies = ["21H461: Stage7Probe calls pagani_sensors_start after pagani_adsp_start", "21H461: pagani-sensors=1/2/3 (absent: off), +4 the FastRPC file service, +8 the orientation service; 2, 3 and +4 need pagani-adsp=1", "21H461: the sensor PD's file pack in the Data seed (make-sensor-pack.py, make-phone-seed.py --sensor-pack) for physical sensors", "21H461: the XNU patch zzwc-native-adreno-sandbox-grant-all (NativeSandboxGrantAll) for the orientation service's user client", "22H384: the board HID recipe builds libPaganiMotion.a. The QRTR provider must drive PaganiMotionSession on its serial worker and timestamp incoming packets."]
+board_dependencies = ["21H461: Stage7Probe calls pagani_sensors_start after pagani_adsp_start", "21H461: pagani-sensors=1/2/3 (absent: off), +4 the FastRPC file service, +8 the orientation service; 2, 3 and +4 need pagani-adsp=1", "21H461: the sensor PD's file pack in the Data seed (make-sensor-pack.py, make-phone-seed.py --sensor-pack) for physical sensors", "21H461: the XNU patch zzwc-native-adreno-sandbox-grant-all (NativeSandboxGrantAll) for the orientation service's user client", "22H384: the board HID recipe builds libPaganiMotion.a. Selecting native ADSP and motion links PaganiMotionHub. With pagani-adsp=1 it follows service 400 and timestamps packets at receipt."]
 verified_devices = []
 dependencies = ["Adreno830", "PaganiAdsp", "PaganiInput", "NativeMobileDisplay", "Sm8750Platform", "Stage7Probe", "BootProgress"]
 source_files = ["PaganiSensors.cpp", "PaganiSensorsHid.cpp", "PaganiSensorsRpc.cpp", "SensorsCore.c", "SensorsSsc.c", "SensorsPb.c", "SensorsFixed.c", "SensorsHid.c", "SensorsOrient.c", "SensorsPack.c", "SensorsRpc.c"]
@@ -982,13 +982,13 @@ build = ["{component}/scripts/build-pagani-sensors.py", "--kernelcache", "{out}/
 outputs = ["build/pagani-sensors/libPaganiSensors.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "640b1788d8900f9192440ec21ee391292d6508c7"
-dependencies = []
-source_files = ["PaganiMotionDevice.cpp", "PaganiMotionDevice.h", "PaganiMotionSession.cpp", "PaganiMotionSession.h", "SensorsCore.c", "SensorsSsc.c", "SensorsPb.c", "SensorsFixed.c", "SensorsOrient.c"]
-runtime_identifiers = ["PaganiMotionDevice", "PaganiMotionSession", "sns_core_receive", "sns_core_demand"]
+revision = "4de9c2d1f9835430a1e88c15f07aae88cc8e96e0"
+dependencies = ["PaganiAdsp"]
+source_files = ["PaganiMotionHub.cpp", "PaganiMotionDevice.cpp", "PaganiMotionDevice.h", "PaganiMotionSession.cpp", "PaganiMotionSession.h", "SensorsCore.c", "SensorsSsc.c", "SensorsPb.c", "SensorsFixed.c", "SensorsOrient.c"]
+runtime_identifiers = ["PaganiMotionHub", "PaganiMotionDevice", "PaganiMotionSession", "sns_core_receive", "sns_core_demand"]
 build_stage = "embedded"
 build = []
-outputs = ["build/pagani-input/libPaganiMotion.a"]
+outputs = ["build/pagani-input/libPaganiMotion.a", "build/pagani-input/libPaganiMotionHub.a"]
 
 [[component]]
 id = "PaganiWifi"

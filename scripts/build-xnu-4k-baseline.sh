@@ -270,8 +270,13 @@ if [ "$IOS_VERSION" = 18.0 ] && [ "${XNU_PAGANI_ADSP:-0}" = 1 ]; then
   PAGANI_ADSP=1
 fi
 PAGANI_MOTION=0
+PAGANI_MOTION_HUB=0
 if [ "$IOS_VERSION" = 18.0 ] && [ "${XNU_PAGANI_MOTION:-0}" = 1 ]; then
   PAGANI_MOTION=1
+  if [ "$PAGANI_ADSP" = 1 ]; then
+    PAGANI_MOTION_HUB=1
+    PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_MOTION_HUB=1"
+  fi
   PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_MOTION=1"
 fi
 if [ "$IOS_VERSION" = 18.0 ] && { [ "${XNU_PAGANI_BUTTONS:-0}" = 1 ] || [ "${XNU_PAGANI_TOUCH:-0}" = 1 ] || [ "$PAGANI_MOTION" = 1 ]; }; then
@@ -728,6 +733,12 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$MOTION_ARCHIVE"
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $MOTION_ARCHIVE"
   fi
+  if [ "$PAGANI_MOTION_HUB" = 1 ]; then
+    HUB_ARCHIVE=$ROOT/build/pagani-input/libPaganiMotionHub.a
+    test -f "$HUB_ARCHIVE"
+    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$HUB_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $HUB_ARCHIVE"
+  fi
   if [ "$PAGANI_HID_REPORTS" = 1 ]; then
     REPORT_ARCHIVE=$ROOT/build/pagani-input/libIOHIDReportSupport.a
     test -f "$REPORT_ARCHIVE"
@@ -894,6 +905,7 @@ python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE
   "${XNU_PAGANI_TORCH:-0}" "$ROOT/build/pagani-torch/libPaganiTorch.a" \
   "${XNU_PAGANI_BUTTONS:-0}" "$ROOT/build/pagani-input/libPaganiButtons.a" \
   "${XNU_PAGANI_TOUCH:-0}" "$ROOT/build/pagani-input/libPaganiTouch.a" \
+  "$PAGANI_MOTION_HUB" "$ROOT/build/pagani-input/libPaganiMotionHub.a" \
   "$PAGANI_MOTION" "$ROOT/build/pagani-input/libPaganiMotion.a" \
   "$PAGANI_HID_REPORTS" "$ROOT/build/pagani-input/libIOHIDReportSupport.a" \
   "${XNU_NATIVE_UFS:-0}" "${XNU_NATIVE_UFS_ARCHIVE:-$ROOT/build/sheng-ufs/libShengUfs.a}" \
