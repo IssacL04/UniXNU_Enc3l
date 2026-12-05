@@ -242,6 +242,12 @@ fi
 if [ "$NATIVE_VIRTIO_CONSOLE" = 1 ]; then
   PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_NATIVE_VIRTIO_CONSOLE=1"
 fi
+if [ "$ARM_DT_PLATFORM" = 1 ]; then
+  PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_ARM_DT_PLATFORM=1"
+fi
+if [ "${XNU_ARMCPU:-0}" = 1 ]; then
+  PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_ARMCPU=1"
+fi
 EXTRA_MAKE_ARGS+=("KernelConfigTables.cpo_CFLAGS_ADD=$PERSONALITY_CFLAGS")
 TRUST_CACHE_MODE=${XNU_TRUST_CACHE_RUNTIME:-0}
 if [ "$TRUST_CACHE_MODE" != 0 ] && [ "$TRUST_CACHE_MODE" != 1 ]; then
@@ -795,7 +801,7 @@ PY_BINDINGS
   EXTRA_MAKE_ARGS+=("LD_KERNEL_ARCHIVES=$KERNEL_EXTRA_ARCHIVES")
   EXTRA_MAKE_ARGS+=("XNU_EXTERNAL_KERNEL_ARCHIVES=$KERNEL_ARCHIVE_DEPENDENCIES")
 fi
-python3 - "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE:-$ROOT/build/software-aes/libSoftwareAES.a}" \
+python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE:-$ROOT/build/software-aes/libSoftwareAES.a}" \
   "${XNU_NATIVE_VIRTIO_BLOCK:-0}" "${XNU_NATIVE_VIRTIO_BLOCK_ARCHIVE:-$ROOT/build/virtio-mmio-block/libVirtioMmioBlock.a}" \
   "$OWNER_ROOT_PROBE" "${XNU_VERIFIED_ROOT_ARCHIVE:-$ROOT/build/verified-root-xnu/libVerifiedRootProbe.a}" \
   "$NATIVE_RAM_BLOCK" "${XNU_NATIVE_RAM_BLOCK_ARCHIVE:-$ROOT/build/ram-block/libRamBlock.a}" \
@@ -822,7 +828,8 @@ def state(mode, archive):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else 'missing'
 
 
-identity = '|'.join(mode + ':' + state(mode, archive) for mode, archive in zip(sys.argv[1::2], sys.argv[2::2]))
+archives = (mode + ':' + state(mode, archive) for mode, archive in zip(sys.argv[2::2], sys.argv[3::2]))
+identity = '|'.join([sys.argv[1], *archives])
 if not stamp.exists() or stamp.read_text() != identity:
     # Make does not track selection of an older alternative external archive.
     # Rebuild the conditional personality and relink when this input changes.
