@@ -8,6 +8,7 @@ from pathlib import Path
 import runpy
 import subprocess
 import tempfile
+import uuid
 from kernel_target import TRIPLE, check_object
 
 
@@ -35,6 +36,19 @@ def main():
     command += ['-DNATIVE_UFS_SM8750=1', '-DUFS_ROOT_PARTITION=\"unixnu\"', '-DNATIVE_UFS_READ_ONLY=1', f'-DNATIVE_UFS_LOG_WRITES={log_writes}',
                 '-Wno-unused-function']
     if args.root_windows:
+        if args.component == 'NativeUfs' and TRIPLE == 'arm64e-apple-ios18.0':
+            identities = []
+            for role in ('OS', 'SYSTEMOS'):
+                variable = 'UNIXNU_ROOT_' + role + '_UUID'
+                try:
+                    identity = uuid.UUID(os.environ.get(variable, ''))
+                except ValueError:
+                    parser.error(f'{variable} must contain the selected volume UUID')
+                identities.append(identity)
+                values = ','.join(str(byte) for byte in identity.bytes)
+                command.append(f'-DUFS_ROOT_{role}_UUID={{{values}}}')
+            if identities[0] == identities[1]:
+                parser.error('OS and SystemOS require distinct volume UUIDs')
         progress = os.environ.get('XNU_BOOT_PROGRESS', '0')
         if progress not in ('0', '1'):
             parser.error('XNU_BOOT_PROGRESS must be 0 or 1')
