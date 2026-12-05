@@ -151,11 +151,17 @@ class Context:
             from . import profiles
             os_name = profiles.resolve_os(self, args.os) if getattr(args, 'os', None) else self.board['board']['os_profile']
             # [package.defconfig] maps an OS profile to its defconfig; the packaging command always uses it, other commands when --os is given.
-            per_os = self.raw_board.get('package', {}).get('defconfig', {}).get(os_name)
+            mappings = self.raw_board.get('package', {}).get('defconfig', {})
+            per_os = mappings.get(os_name)
             if per_os and (args.command == 'release' or getattr(args, 'os', None)):
                 selected = selected or per_os
             else:
-                selected = selected or configurations.get(str(self.device))
+                remembered = state.get('profile_configurations', {}).get(str(self.device), {}).get(os_name)
+                if remembered is None and os_name == self.raw_board['board']['os_profile']:
+                    legacy = configurations.get(str(self.device))
+                    if legacy not in {v for k, v in mappings.items() if k != os_name and v != per_os}:
+                        remembered = legacy
+                selected = selected or remembered
             selected = selected or per_os or self.board.get('kernel', {}).get('defconfig')
             if not selected or Path(selected).name != selected or selected in ('.', '..'):
                 raise Error('schema_version = 2 needs [kernel] defconfig or a selected defconfig')
@@ -173,8 +179,11 @@ class Context:
 
     def remember_config(self, name):
         state = self._load_state()
-        configurations = state.setdefault('configurations', {})
-        configurations[str(self.device)] = name
+        if self.schema_version == 2:
+            os_name = self.board['board']['os_profile']
+            state.setdefault('profile_configurations', {}).setdefault(str(self.device), {})[os_name] = name
+        else:
+            state.setdefault('configurations', {})[str(self.device)] = name
         state['device'] = str(self.device)
         self._save_state(state)
 

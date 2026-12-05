@@ -53,7 +53,7 @@ def parser():
     c = common()
     d = sub.add_parser('defconfig', parents=[c], help='select configs/NAME in the device repository')
     d.add_argument('name', nargs='?', help='defconfig name; omit to list')
-    f = sub.add_parser('fetch', parents=[c], help='update module submodules, shallow-fetch git sources and write unixnu.lock')
+    f = sub.add_parser('fetch', parents=[c], help='update module submodules, shallow-fetch git sources and write the device source lock')
     f.add_argument('names', nargs='*', help='sources to fetch (default: all)')
     f.add_argument('--update', action='store_true', help='ignore the lock and move to the newest ref')
     sub.add_parser('tree', parents=[c], help='assemble the build tree')
@@ -270,7 +270,7 @@ def cmd_status(ctx):
             unpinned.append(f'{kind}:{name}')
         print(f'{kind:8} {name:24} {module.origin}{extra}')
     if unpinned:
-        print(f'\nnot reproducible: {len(unpinned)} local source(s) are not pinned by unixnu.lock')
+        print(f'\nnot reproducible: {len(unpinned)} local source(s) are not pinned by {ctx.lock_path.name}')
 
 
 def cmd_release(ctx):

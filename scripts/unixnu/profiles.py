@@ -38,6 +38,10 @@ def load(ctx, allow_fetch=False):
         raise Error('schema_version = 2 requires [board] soc_source and os_profile')
     if Path(os_name).name != os_name or os_name in ('.', '..'):
         raise Error('[board] os_profile must be a profile directory name')
+    lockfile = ctx.raw_board.get('package', {}).get('lockfile', {}).get(os_name, 'unixnu.lock')
+    if not isinstance(lockfile, str) or not lockfile or Path(lockfile).name != lockfile or lockfile in ('.', '..'):
+        raise Error('[package.lockfile] must name a file in the device repository')
+    ctx.lock_path = ctx.device / lockfile
     ctx.soc = feeds.resolve_soc(ctx, soc_name, allow_fetch)
     os_root = ctx.device / 'profiles/os' / os_name
     if not (os_root / 'profile.toml').is_file():

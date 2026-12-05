@@ -239,6 +239,8 @@ commit = "0123456789abcdef"
 
 由 `unixnu fetch` 写入，记录 Git 源码版本。格式 2 中显式源码 commit 优先于 lock，包括所选 OS 的 XNU 版本。格式 1 使用 lock 优先顺序。官方别名可复用兼容名称对应的 lock 条目。
 
+格式 2 设备可在 `[package.lockfile]` 中为各 OS 指定设备仓库根目录下的锁文件，例如 `"ios-18.7.11-22H384" = "unixnu.22H384.lock"`。其余配置默认使用 `unixnu.lock`。
+
 ## 模块解析
 
 1. `--local-module [KIND:]NAME=PATH`

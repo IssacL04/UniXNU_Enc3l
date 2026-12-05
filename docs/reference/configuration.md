@@ -240,6 +240,8 @@ commit = "0123456789abcdef"
 
 Written by `unixnu fetch` for Git sources. Format 2 gives an explicit source commit priority over the lock, including the selected OS XNU revision. Format 1 uses lock-first precedence. Official aliases can reuse lock entries recorded under their accepted source names.
 
+A format 2 board can set a device-relative filename per OS under `[package.lockfile]`, for example `"ios-18.7.11-22H384" = "unixnu.22H384.lock"`. Other profiles use `unixnu.lock` by default.
+
 ## Module resolution
 
 1. `--local-module [KIND:]NAME=PATH`
