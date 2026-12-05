@@ -824,8 +824,8 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "9190787ce98a2e4874143aa77cadfe2d3c0b68cd"
-dependencies = ["QcomGeniSpi", "Sm8750Platform", "PaganiArmDTPlatform"]
+revision = "b34e324fcc93dfd70ccbea0b775e1c0134589142"
+dependencies = ["QcomGeniSpi", "Sm8750Platform", "PaganiArmDTPlatform", "PaganiSensors"]
 source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h", "PaganiGeniTouchController.cpp", "TouchDma.h", "TouchBoard.h", "TouchDmaCache.h", "TouchGeniIdle.h", "Drv2Lock.h", "S3910Geni.c", "S3910Geni.h", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
 runtime_identifiers = ["PaganiButtons", "PaganiTouch", "PaganiGeniTouchController"]
 build_stage = "kernel"
@@ -960,14 +960,14 @@ build = ["{component}/scripts/build-pagani-haptics.py", "--darwin24"]
 [[component]]
 id = "PaganiSensors"
 kind = "driver"
-function = "OnePlus 13T sensors for iOS: ambient light, proximity, accelerometer, gyroscope, magnetometer (and a barometer when present) from the ADSP sensor hub (QMI sensor client service 400 over PaganiAdsp's IPC router) as IOHIDEventDriver services with the original 21H461 IOHIDEvent constructors"
+function = "OnePlus 13T ADSP sensor client (QMI service 400). Darwin 23 provides motion and environment services. Darwin 24 builds the portable SSC manager and a three-axis HID report device for discovered motion streams."
 scope = "community"
 repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
 revision = "c888efd3ce1b817d13f28783a77cf689cb2255c9"
 path = "drivers/PaganiSensors"
 hardware = ["OnePlus 13T PKX110", "SM8750"]
-os_abi = ["ipados-17.7.11-21H461"]
-board_dependencies = ["Stage7Probe calls pagani_sensors_start after pagani_adsp_start", "pagani-sensors=1/2/3 (absent: off), +4 the FastRPC file service, +8 the orientation service; 2, 3 and +4 need pagani-adsp=1", "the sensor PD's file pack in the Data seed (make-sensor-pack.py, make-phone-seed.py --sensor-pack) for physical sensors", "the XNU patch zzwc-native-adreno-sandbox-grant-all (NativeSandboxGrantAll) for the orientation service's user client"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
+board_dependencies = ["21H461: Stage7Probe calls pagani_sensors_start after pagani_adsp_start", "21H461: pagani-sensors=1/2/3 (absent: off), +4 the FastRPC file service, +8 the orientation service; 2, 3 and +4 need pagani-adsp=1", "21H461: the sensor PD's file pack in the Data seed (make-sensor-pack.py, make-phone-seed.py --sensor-pack) for physical sensors", "21H461: the XNU patch zzwc-native-adreno-sandbox-grant-all (NativeSandboxGrantAll) for the orientation service's user client", "22H384: the board HID recipe builds libPaganiMotion.a. Physical delivery requires a live QRTR provider and a Mach timestamp for each sample."]
 verified_devices = []
 dependencies = ["Adreno830", "PaganiAdsp", "PaganiInput", "NativeMobileDisplay", "Sm8750Platform", "Stage7Probe", "BootProgress"]
 source_files = ["PaganiSensors.cpp", "PaganiSensorsHid.cpp", "PaganiSensorsRpc.cpp", "SensorsCore.c", "SensorsSsc.c", "SensorsPb.c", "SensorsFixed.c", "SensorsHid.c", "SensorsOrient.c", "SensorsPack.c", "SensorsRpc.c"]
@@ -975,6 +975,15 @@ runtime_identifiers = ["PaganiSensorHid", "PaganiSensorSpuClient", "pagani_senso
 build_stage = "kernel"
 build = ["{component}/scripts/build-pagani-sensors.py", "--kernelcache", "{out}/../../../ipsw/21H461/kernelcache.decompressed", "--append-to", "{tree}/build/adreno830/libAdreno830.a"]
 outputs = ["build/pagani-sensors/libPaganiSensors.a"]
+
+[component.os_overrides."ios-18.7.11-22H384"]
+revision = "b34e324fcc93dfd70ccbea0b775e1c0134589142"
+dependencies = []
+source_files = ["PaganiMotionDevice.cpp", "PaganiMotionDevice.h", "SensorsCore.c", "SensorsSsc.c", "SensorsPb.c", "SensorsFixed.c", "SensorsOrient.c"]
+runtime_identifiers = ["PaganiMotionDevice", "sns_core_receive", "sns_core_demand"]
+build_stage = "embedded"
+build = []
+outputs = ["build/pagani-input/libPaganiMotion.a"]
 
 [[component]]
 id = "PaganiWifi"
