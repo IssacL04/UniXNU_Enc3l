@@ -130,6 +130,10 @@ def main():
     diag = '--diag' in sys.argv[1:]
     # --env FILE: the owner's KEY=VALUE tuning beside the bundle (NativeAdrenoMetal.env, read by the plugin before Turnip starts).
     # --prime-list FILE: the OS image's .metallib paths (NativeAdrenoMetal.primelist), so priming never scans directories.
+    wifi_report = take(args, '--wifi')
+    wifi = Path(wifi_report).parent if wifi_report else None
+    if wifi and json.loads(Path(wifi_report).read_text())['target'] != 'ipados-17.7.11-21H461':
+        sys.exit('Wi-Fi service target differs from Data seed')
     env = take(args, '--env')
     prime = take(args, '--prime-list')
     if env:
@@ -222,6 +226,13 @@ def main():
                     continue   # build input, not a launchd job
                 shutil.copyfile(plist, daemon_dir / plist.name)
                 os.chmod(daemon_dir / plist.name, 0o644)
+            if wifi:
+                for name in ('wifi-bin', 'xpc', 'etc/wifi', 'daemons', 'firmware/wlan'):
+                    source = wifi / name
+                    if not source.is_dir():
+                        if name == 'firmware/wlan': continue  # Preserve seed firmware and modem partition fallback.
+                        sys.exit('Missing Wi-Fi staging directory: ' + str(source))
+                    shutil.copytree(source, mount / 'ngpu' / name, dirs_exist_ok=True)
             if publish:
                 # The render server (backboardd) picks a 10-bit "deep" framebuffer unless told not to; the preference is read when the process
                 # starts, before any plugin code can run, so the seed carries it for the process's user (mobile) and for root.
@@ -246,6 +257,7 @@ def main():
     notes = icon_notes(publish, clients, disabled_jobs) if disabled_jobs is not None else []
     report = dict(base_sha256=packed_ramdisk.inspect(base)[0]['sha256'], output=metadata, publish=publish, clients=clients,
                   env=Path(env).read_text() if env else None, prime_list=bool(prime), diagnostics=diag,
+                  wifi=json.loads(Path(wifi_report).read_text()) if wifi_report else None,
                   launch_policy=dict(enabled=enable_jobs, disabled=disable_jobs, disabled_now=disabled_jobs), icon_notes=notes,
                   plugin=json.loads((ROOT / 'build/adreno-metal-plugin/trust.json').read_text()))
     output.with_suffix('.json').write_text(json.dumps(report, indent=2) + '\n')

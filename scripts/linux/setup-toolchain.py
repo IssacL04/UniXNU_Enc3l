@@ -108,6 +108,8 @@ fcopyfile(int from_fd, int to_fd, copyfile_state_t state, unsigned int flags)
 # libstuff), libuuid and libbsd; xnu's SETUP makefiles set LDFLAGS literally.
 HOST_CC = '''#!/bin/sh
 # xnu's HOST_CC on Linux: the distribution's clang with the headers and libraries xnu's SETUP tools need.
+# Target compiler overrides do not apply to the Linux host compiler.
+unset CCC_OVERRIDE_OPTIONS
 compile_only=0
 for a in "$@"; do [ "$a" = "-c" ] && compile_only=1; done
 if [ "$compile_only" = 0 ]; then

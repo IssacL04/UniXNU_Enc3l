@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import struct
+import shutil
 import subprocess
 
 from original_stage7 import OriginalImage
@@ -208,7 +209,7 @@ def main():
     asm.write_text(''.join(f'.globl {n}\n.set {n}, {v:#x}\n' for n,v in sorted(bindings.items())))
     sdk=run(['xcrun','--sdk','iphoneos','--show-sdk-path']).strip()
     run(['xcrun','clang','-target','arm64-apple-ios17.0','-isysroot',sdk,'-c',asm,'-o',OUT/'peripheral-bindings.o'])
-    llvm=Path(run(['brew','--prefix','llvm']).strip())/'bin/llvm-objcopy'
+    llvm=shutil.which('llvm-objcopy') or Path(run(['brew','--prefix','llvm']).strip())/'bin/llvm-objcopy'
     for classname in ('PaganiInput','PaganiPanel'):
         obj=OUT/(classname+'.o');late=OUT/(classname+'.late.o')
         run([llvm,'--remove-section=__DATA,__mod_init_func',f'--globalize-symbol=__GLOBAL__sub_I_{classname}.cpp',obj,late])

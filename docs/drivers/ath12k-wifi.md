@@ -17,6 +17,44 @@ Read the component README and `nw_board` interfaces before selecting it. The
 catalog records its source revision, OS requirements, build command, and outputs.
 Use the component's host checks and the board's network verification procedure.
 
+## Pagani Peach startup
+
+Pagani's `tools/peach.py` adapts PCI 17cb:110e on SM8750 for 21H461. Cold boot
+requests antenna sharing before reporting zero restored calibration bytes and
+entering calibration. Failed startup remains blocked across duplicate FW_READY
+and late CAL_DONE indications. The host capability identifies a Qualcomm host.
+AUX requests require target capability bit 2; the observed incompatible-state
+reply 90 remains a compatibility exception, while other failures stop startup.
+The full-stack host simulation covers ordering, encoded requests and failure
+paths. The phone's calibration assertion and actual Wi-Fi operation still need
+device verification.
+
+
+IO7 on PKX110 stops before calibration because antenna switch returns QMI error
+94 (NOT_SUPPORTED). The candidate follows the vendor's optional-sharing behavior
+for this response: skip the grant after an unsupported switch, or continue after
+an unsupported grant. Other errors and timeouts stop startup, including an
+unsupported CAL_REPORT. WCN7850 and 22 Peach cases cover these paths.
+
+Pagani also ports upstream `8f34d54` (cached packet metadata outside the DMA
+window) and `5f7f5a8` (receive-ring counters every 30 seconds with connected
+traffic). The optional firmware-statistics request remains disabled on this
+board. Host tests do not establish calibration completion or network operation.
+
+IO10 withdraws IO9's HOST_CAP DDR range and its board callback. Phone logs
+and firmware disassembly show that end 0xc3000000 conflicts with a fixed
+0xb0010000 check, causing an earlier assertion. IO10 uses bypass; CNSS2
+only advertises an IOVA aperture with SMMU stage-1. Full-stack tests require
+TLV 0x1f to remain absent. The original host ELF-header transfer failure and
+radio operation still need device validation.
+
+IO11 maps Pagani's physical pool into a 32-bit stage-1 window at 0x20000000,
+following piano's SM8750/Peach implementation. M3 requests synchronize through
+the existing DMA interface and log the device address and length; DDR range
+remains absent. The Metal profile enables existing RDDM export with log mask
+15. Host regressions and the ARM64 build pass; calibration and networking on
+this new mapping still require a 13T device test.
+
 ## State on sheng (WCN7850)
 
 Ath12kWifi compiles the Linux ath12k, MHI and QMI sources over its own compatibility layer (`shim/`) and adds a station layer (`src/nw_sta.c`: scan, join, WPA2-Personal, data path). The board interface is `include/nw_abi.h`. `tools/prepare.sh` fetches and patches the driver sources. UniXNU-sheng powers the chip, trains PCIe0 and attaches the module to iPadOS as `en0` (`package/WifiProbe.cpp`: power, PCIe0, firmware, DMA, MSI, module thread; `package/WifiNet.cpp`: `en0` and the system's Wi-Fi requests).

@@ -68,7 +68,11 @@ PATCHES = [ROOT / 'drivers/AdrenoMetal/bridge/patches' / name for name in [
     '0024-diagnostics-switch-and-submit-steps.patch',
     # Preserve specialized link names and source definitions; share large indexed constants and expose Vulkan allocation sizes.
     '0025-specialized-links-shared-constants-and-allocation-size.patch',
-    '0026-frame-diagnostic-links.patch']]
+    '0026-frame-diagnostic-links.patch',
+    '0027-bounded-image-reuse-and-retired-release.patch',
+    '0028-guard-memory-release-test-worker.patch',
+    '0029-latency-stage-selection.patch',
+    '0030-spare-image-blocks-give-room.patch']]
 
 
 def git_tree(*steps):

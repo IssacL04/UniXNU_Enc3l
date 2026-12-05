@@ -2,12 +2,24 @@
 """Build the trust bundle for the boot image: one owner module for the Adreno Metal plugin, then the two original Apple
 trust modules byte for byte. Output: build/adreno-metal-plugin/owner-trust.bundle (ignored). The original modules are
 verified unchanged against build/original-static-system-trust; only the plugin's CDHash is added."""
+import argparse
 import hashlib
+import re
 import json
 from pathlib import Path
 import struct
 import uuid
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--wifi', type=Path, help='Signed Pagani Wi-Fi build report')
+args = parser.parse_args()
+wifi_hashes = []
+if args.wifi:
+    wifi = json.loads(args.wifi.read_text())
+    entries = wifi['cdhashes']
+    if wifi['target'] != 'ipados-17.7.11-21H461' or len(entries) != 2 or any(not re.fullmatch('[0-9a-f]{40}', h) for h in entries):
+        raise SystemExit('Invalid Wi-Fi trust report')
+    wifi_hashes = [bytes.fromhex(h) for h in entries]
 ROOT = Path(__file__).resolve().parents[1]
 original = (ROOT / 'build/original-static-system-trust/original-static-system.bundle').read_bytes()
 if hashlib.sha256(original).hexdigest() != '7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7':
@@ -29,8 +41,8 @@ if cryptex_trust.is_file():
     cryptex_hashes = [module[24 + 24 * entry:24 + 24 * entry + 20] for entry in range(entries)]
 # DarwinBoot's ValidTrustCaches (and the kernel's binary search) need the hashes of a module in strictly ascending order.
 hashes = sorted({bytes.fromhex(trust['cdhash']), bytes.fromhex(trust['daemon_cdhash']),
-                 bytes.fromhex(trust['turnip_cdhash']), *cryptex_hashes})
-if len(hashes) != 3 + len(set(cryptex_hashes)):
+                 bytes.fromhex(trust['turnip_cdhash']), *cryptex_hashes, *wifi_hashes})
+if len(hashes) != 3 + len(set(cryptex_hashes)) + len(wifi_hashes):
     raise SystemExit('Duplicate CDHash')
 cdhash = hashes[0]
 identifier = uuid.uuid5(uuid.NAMESPACE_URL, 'org.blu-sharky.adreno-metal:' + ''.join(h.hex() for h in hashes))
@@ -67,5 +79,5 @@ out = ROOT / 'build/adreno-metal-plugin/owner-trust.bundle'
 out.write_bytes(bundle)
 (ROOT / 'build/adreno-metal-plugin/owner-trust.json').write_text(json.dumps(dict(
     bundle_sha256=hashlib.sha256(bundle).hexdigest(), own_cdhashes=[h.hex() for h in hashes], original_modules_unchanged=True,
-    apple_trust_chain_verified=False, purpose='owner trust for the Adreno Metal plugin only'), indent=2) + '\n')
+    apple_trust_chain_verified=False, purpose='owner trust for the Adreno Metal plugin and selected owner services'), indent=2) + '\n')
 print('PASS: owner trust bundle (own module + both original modules)', hashlib.sha256(bundle).hexdigest())

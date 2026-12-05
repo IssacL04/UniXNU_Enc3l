@@ -110,7 +110,7 @@ if not stamp.exists() or stamp.read_text() != identity:
     # cpu_common, kdebug: its phone-stall-probe.patch).
     for directory, names in [('osfmk', ['start','arm_init','startup','video_console','serial_console','sleh','debug','printf',
                                         'bsd_kern','sched_prim','cpu','cpu_common']),
-                             ('bsd', ['bsd_init','kern_exec','kern_exit','kern_sig','kdebug']), ('pexpert', ['pe_kprintf'])]:
+                             ('bsd', ['bsd_init','kern_exec','kern_exit','kern_sig','kdebug','systemcalls']), ('pexpert', ['pe_kprintf'])]:
         for name in names:
             (out / directory / 'DEVELOPMENT' / (name + '.o')).unlink(missing_ok=True)
     (out / 'iokit/DEVELOPMENT/IOKitBSDInit.cpo').unlink(missing_ok=True)

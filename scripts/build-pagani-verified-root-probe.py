@@ -133,10 +133,12 @@ for source in (ROOT / 'kits/PaganiVerifiedRoot/src/verified_root.c', ROOT / 'kit
             index += 1
         elif value in ('-MF', '-MJ'):
             index += 1
-        elif value not in ('-MD', '-MP'):
+        elif value == '-Xclang' and compile_args[index + 1].startswith('-W'):
+            index += 1
+        elif not value.startswith('-W') and value not in ('-MD', '-MP'):
             command.append(value)
         index += 1
-    command += ['-I' + str(ROOT / 'kits/PaganiVerifiedRoot/include'), '-Werror', '-Wno-error=missing-include-dirs']
+    command += ['-I' + str(ROOT / 'kits/PaganiVerifiedRoot/include'), '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-error=missing-include-dirs']
     result = subprocess.run(command, cwd=record['directory'], capture_output=True, text=True)
     (out / (source.stem + '.log')).write_text(result.stdout + result.stderr)
     if result.returncode:

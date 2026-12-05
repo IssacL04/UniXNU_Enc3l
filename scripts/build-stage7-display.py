@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import shutil
 import struct
 import subprocess
 import sys
@@ -194,19 +195,19 @@ require(read(0xfffffff00578b638,20)==bytes.fromhex('e00f40f9080040f9086545f90001
 asm=OUT/'original-bindings.S';asm.write_text(''.join(f'.globl {name}\n.set {name}, {va:#x}\n' for name,va in sorted(bindings.items())))
 sdk=run(['xcrun','--sdk','iphoneos','--show-sdk-path'],text=True).strip()
 run(['xcrun','clang','-target','arm64-apple-ios17.0','-isysroot',sdk,'-c',asm,'-o',OUT/'original-bindings.o'])
-llvm=Path(run(['brew','--prefix','llvm'],text=True).strip())/'bin';late=OUT/'NativeLegacyDisplay.late.o'
-run([llvm/'llvm-objcopy','--remove-section=__DATA,__mod_init_func','--globalize-symbol=__GLOBAL__sub_I_NativeLegacyDisplay.cpp',obj,late])
+llvm=shutil.which('llvm-objcopy') or Path(run(['brew','--prefix','llvm'],text=True).strip())/'bin/llvm-objcopy';late=OUT/'NativeLegacyDisplay.late.o'
+run([llvm,'--remove-section=__DATA,__mod_init_func','--globalize-symbol=__GLOBAL__sub_I_NativeLegacyDisplay.cpp',obj,late])
 def code(data,info):
     sec=next(s for g in info['segments'] for s in g['sections'] if s['name']=='__text');return data[sec['fileoff']:sec['fileoff']+sec['size']]
 require(code(raw,image)==code(late.read_bytes(),macho(late.read_bytes())),'Only owned initializer section registration changes')
 objects=[late,OUT/'original-bindings.o']
-for component in ('Stage7Probe','NativeKeyStoreEvents','NativeGOPPresenter'):
+for component in ('Stage7Probe','NativeKeyStoreEvents'):
     print(run(['python3',ROOT/'scripts/build-stage7-driver.py',component],text=True),end='')
     directory=ROOT/'build'/('native-keystore-events' if component=='NativeKeyStoreEvents' else 'native-legacy-display')
     source_obj=directory/(component+'.o')
-    if component in ('NativeKeyStoreEvents','NativeGOPPresenter'):
+    if component=='NativeKeyStoreEvents':
         staged=directory/(component+'.late.o')
-        run([llvm/'llvm-objcopy','--remove-section=__DATA,__mod_init_func',
+        run([llvm,'--remove-section=__DATA,__mod_init_func',
              f'--globalize-symbol=__GLOBAL__sub_I_{component}.cpp',source_obj,staged])
         require(code(source_obj.read_bytes(),macho(source_obj.read_bytes()))==code(staged.read_bytes(),macho(staged.read_bytes())),
                 component+' late registration leaves instructions unchanged')
@@ -230,7 +231,7 @@ def display_object(name):
     subprocess.run([str(x) for x in command],cwd=record['directory'],check=True,timeout=90)
     return obj
 presenter=display_object('NativeGOPPresenter');presenter_late=OUT/'NativeGOPPresenter.late.o'
-run([llvm/'llvm-objcopy','--remove-section=__DATA,__mod_init_func','--globalize-symbol=__GLOBAL__sub_I_NativeGOPPresenter.cpp',presenter,presenter_late])
+run([llvm,'--remove-section=__DATA,__mod_init_func','--globalize-symbol=__GLOBAL__sub_I_NativeGOPPresenter.cpp',presenter,presenter_late])
 require(code(presenter.read_bytes(),macho(presenter.read_bytes()))==code(presenter_late.read_bytes(),macho(presenter_late.read_bytes())),
         'Presenter instructions unchanged by late init staging')
 dpu=display_object('DpuProbe')
@@ -240,6 +241,7 @@ objects+=[presenter_late,dpu]
 print(run(['python3',ROOT/'scripts/build-pagani-peripherals.py','--kernelcache',args.kernelcache],text=True),end='')
 peripherals=ROOT/'build/pagani-peripherals'
 objects += [peripherals/name for name in ('PaganiInput.late.o','PaganiPanel.late.o','PaganiS3910.o','PaganiGeniSpi.o','peripheral-bindings.o')]
+require(len(objects)==len(set(objects)),'Display archive contains duplicate object paths')
 archive=OUT/'libNativeLegacyDisplay.late.a';archive.unlink(missing_ok=True)
 run(['xcrun','ar','rcs',archive,*objects])
 sources=[ROOT/'drivers/NativeMobileDisplay/NativeLegacyDisplay.cpp',

@@ -51,6 +51,15 @@ def info(message):
 
 
 def rewrite_sources():
+    # Upstream clang crashes on typeof(member) inside templates; decltype preserves the pointee after reference removal.
+    alloc = XNU / 'libkern/os/alloc_util.h'
+    old = '__remove_pointer(__remove_reference_t(__typeof__(ptr)))'
+    new = '__remove_pointer(__remove_reference_t(decltype(ptr)))'
+    text = alloc.read_text()
+    if old in text:
+        alloc.write_text(text.replace(old, new))
+        info('patched os_get_pointee_type: decltype for C++ template members')
+
     # bsd/kern/makesyscalls.sh writes `\(sy_call_t *\)` inside an awk string. BSD awk and gawk drop the unknown
     # escape; Debian's default mawk keeps the backslash, and init_sysent.c does not compile. The escape is bogus
     # either way: remove it, and any generated file that carries it.

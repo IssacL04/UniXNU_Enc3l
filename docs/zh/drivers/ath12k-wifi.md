@@ -15,6 +15,34 @@ Ath12kWifi 实现基于 ath12k 的 Wi-Fi 栈，包含 PCI、MHI、QRTR 和板级
 选择前阅读组件 README 和 `nw_board` 接口。组件目录记录源码版本、OS 要求、构建
 命令和输出。运行组件的主机检查和板级网络验证流程。
 
+## Pagani Peach 启动
+
+Pagani 的 `tools/peach.py` 为 SM8750 / 21H461 适配 PCI 17cb:110e。冷启动先请求
+天线共享，再报告已恢复的校准文件长度为零并进入校准。启动失败后，重复 FW_READY
+和迟到 CAL_DONE 均不能重新进入正常模式。主机能力按高通平台上报；AUX 请求要求
+目标能力位 2。已观察到的状态码 90 保留兼容处理，其他错误会停止启动。完整栈模拟
+覆盖请求编码、顺序及故障路径；手机上的校准断言和实际联网仍需实机验证。
+
+
+PKX110 的 IO7 日志确认天线切换返回 QMI 94（NOT_SUPPORTED），驱动在校准前退出。
+新候选按原厂可选天线共享流程处理这一响应：切换不受支持时跳过授权，授权不受支持时
+继续校准。其他错误和超时仍停止启动，CAL_REPORT 的 94 也仍视为失败。
+WCN7850 和 22 个 Peach 场景覆盖这些路径。
+
+Pagani 还移植了上游 `8f34d54` 的缓存内存元数据优化，以及 `5f7f5a8` 的接收环计数日志。
+连接并有流量时，每 30 秒记录一次接收状态；本板仍关闭可选的固件统计请求。
+主机检查通过不代表手机已完成校准或联网。
+
+IO10 撤回 IO9 的 HOST_CAP DDR 范围及板级回调。手机日志和固件反汇编确认，
+上报范围上界 0xc3000000 与固件固定的 0xb0010000 检查冲突，触发了更早的断言。
+IO10 使用 bypass；CNSS2 仅在 SMMU stage-1 下声明 IOVA 范围，因此此处保持
+TLV 0x1f 缺省，完整栈回归检查它未被发送。原有 ELF 头传输故障及无线功能仍待实测。
+
+IO11 参考 piano 的 SM8750/Peach 实现，把 Pagani 的物理 DMA 池映射到
+0x20000000 起始的 32 位 stage-1 窗口。M3 请求通过现有 DMA 接口同步，并记录
+设备地址和长度；DDR range 继续缺省。Metal 配置用日志掩码 15 开启已有的
+RDDM 导出。主机回归及 ARM64 构建通过，新映射下的校准和联网仍待 13T 实测。
+
 ## sheng（WCN7850）上的状态
 
 Ath12kWifi 在自己的兼容层（`shim/`）上编译 Linux 的 ath12k、MHI 和 QMI 源码，并加上自己的 station 层（`src/nw_sta.c`：扫描、加入、WPA2-Personal、数据路径）。板级接口是 `include/nw_abi.h`，`tools/prepare.sh` 获取并打补丁驱动源码。UniXNU-sheng 给芯片上电、训练 PCIe0，并把模块作为 `en0` 接到 iPadOS（`package/WifiProbe.cpp`：电源、PCIe0、固件、DMA、MSI、模块线程；`package/WifiNet.cpp`：`en0` 与系统的 Wi-Fi 请求）。

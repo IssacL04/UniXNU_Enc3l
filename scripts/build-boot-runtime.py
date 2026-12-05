@@ -6,6 +6,7 @@ stored in source control. Existing Data seeds are copied into no writable mount.
 """
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -90,6 +91,17 @@ def build_plugin(target):
     return ROOT / 'build' / ('adreno-metal-plugin27' if target == 'ios27' else 'adreno-metal-plugin')
 
 
+def verified_cdhash(path, detached=None):
+    options = ['--detached', str(detached)] if detached else []
+    run('codesign', '--verify', '--strict', *options, path)
+    detail = subprocess.run(['codesign', '--display', '--verbose=4', *options, str(path)],
+                            check=True, capture_output=True, text=True).stderr
+    match = re.search(r'^CDHash=([0-9a-f]{40})$', detail, re.M)
+    if not match:
+        raise SystemExit('no CDHash for ' + str(path))
+    return match[1]
+
+
 def addon_hashes(path, work):
     data = path.read_bytes()
     if data[:8] != b'NGPUADD2' or len(data) < 24 or struct.unpack_from('<Q', data, 16)[0] != len(data):
@@ -124,6 +136,54 @@ def addon_hashes(path, work):
             raise SystemExit('no CDHash for ' + str(executable))
         hashes.append(match[1])
     return sorted(set(hashes))
+
+
+def merge_launchd_cache(source, daemons, destination, job_environment=None):
+    """Add owner jobs and board-selected environment values to the OS launchd cache."""
+    original = plistlib.loads(source.read_bytes())
+    merged = plistlib.loads(source.read_bytes())
+    jobs = merged['LaunchDaemons']
+    added = []
+    for path in sorted(daemons.glob('*.plist')):
+        job = plistlib.loads(path.read_bytes())
+        if not job['Label'].startswith('org.unixnu.'):
+            raise ValueError('owner service label required: ' + str(path))
+        key = '/System/Library/LaunchDaemons/' + path.name
+        if key in jobs:
+            raise ValueError('OS launchd cache already owns ' + key)
+        jobs[key] = job
+        added.append(key)
+    if not added:
+        raise ValueError('no owner launchd jobs')
+    assert all(merged[key] == value for key, value in original.items() if key != 'LaunchDaemons')
+    assert all(jobs[key] == value for key, value in original['LaunchDaemons'].items())
+    for label, environment in (job_environment or {}).items():
+        matches = [jobs[key] for key, job in original['LaunchDaemons'].items() if job.get('Label') == label]
+        if len(matches) != 1:
+            raise ValueError(f'expected one OS launchd job for {label}, found {len(matches)}')
+        if not isinstance(environment, dict) or not all(isinstance(value, str) for value in environment.values()):
+            raise ValueError(f'launchd environment values for {label} must be strings')
+        matches[0].setdefault('EnvironmentVariables', {}).update(environment)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # This dictionary is consumed by launchd's private cached-plist parser.
+    # Use the platform serializer for its binary representation.
+    destination.write_bytes(plistlib.dumps(merged, fmt=plistlib.FMT_XML, sort_keys=False))
+    run('plutil', '-convert', 'binary1', destination)
+    assert plistlib.loads(destination.read_bytes()) == merged
+    return dict(source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                output_sha256=hashlib.sha256(destination.read_bytes()).hexdigest(),
+                original_jobs=len(original['LaunchDaemons']), added_jobs=added,
+                original_entries_preserved=not job_environment, job_environment=job_environment or {}, serializer='Apple plutil binary1')
+
+
+def sign_launchd_cache(path):
+    """The unchanged OS cache loader checks this signature and its trust hash."""
+    signature = path.with_suffix('.plist.sig')
+    run('codesign', '--force', '--sign', '-', '--pagesize', '4096',
+        '--digest-algorithm', 'sha256', '--identifier', 'org.unixnu.wifi.launchd-cache',
+        '--detached', signature, path)
+    return dict(cdhash=verified_cdhash(path, signature),
+                detached_signature_sha256=hashlib.sha256(signature.read_bytes()).hexdigest())
 
 
 def main():

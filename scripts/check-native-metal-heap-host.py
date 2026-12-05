@@ -17,6 +17,14 @@ subprocess.run([sys.executable, root / 'scripts/build-adreno-metal-bridge.py', '
 kit = root / 'drivers/AdrenoMetal'
 out = root / 'build/metal-heap-host'
 out.mkdir(parents=True, exist_ok=True)
+priority = out / 'queue-priority'
+subprocess.run(['c++', '-std=c++17', '-Wall', '-Wextra', '-Werror', kit / 'bridge/queue_priority_host.cpp', '-o', priority], check=True)
+subprocess.run([priority], check=True)
+dispatch_trace = out / 'dispatch-trace'
+subprocess.run(['xcrun', 'clang++', '-std=c++17', '-fobjc-arc', '-Wall', '-Wextra', '-Werror',
+                kit / 'bridge/dispatch_trace_host.mm', '-framework', 'Foundation', '-o', dispatch_trace], check=True)
+for mode in ([], ['hooks-version'], ['item-version']):
+    subprocess.run([dispatch_trace, *mode], check=True)
 cache = out / 'cache'
 cache.mkdir(exist_ok=True)
 original = (kit / 'NativeBridgeMetalFrontend.mm').read_text()
