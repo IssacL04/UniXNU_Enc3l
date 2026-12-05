@@ -900,8 +900,8 @@ repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
 revision = "c888efd3ce1b817d13f28783a77cf689cb2255c9"
 path = "drivers/PaganiBattery"
 hardware = ["OnePlus 13T PKX110", "SM8750", "NFG8011B"]
-os_abi = ["ipados-17.7.11-21H461"]
-board_dependencies = ["Stage7Probe calls pagani_battery_start", "pagani-battery=1 (absent: on exactly with pagani-adsp=1)", "battery manager channel only with PaganiAdsp running (pagani-adsp=1)"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
+board_dependencies = ["21H461 Stage7Probe calls pagani_battery_start, 22H384 matches ArmDTPlatform", "pagani-battery=1 enables the power source", "battery manager channel only with PaganiAdsp running (pagani-adsp=1)"]
 verified_devices = []
 dependencies = ["Adreno830", "PaganiAdsp", "Stage7Probe", "BootProgress"]
 source_files = ["PaganiBattery.cpp", "PaganiBatteryService.cpp", "BatteryCore.c", "BatteryBattmgr.c", "BatteryGauge.c", "BatteryI2c.c", "BatterySpmi.c"]
@@ -909,6 +909,11 @@ runtime_identifiers = ["PaganiBattery", "pagani_battery_start", "pagani_battery_
 build_stage = "kernel"
 build = ["{component}/scripts/build-pagani-battery.py", "--append-to", "{tree}/build/adreno830/libAdreno830.a"]
 outputs = ["build/pagani-battery/libPaganiBattery.a"]
+
+[component.os_overrides."ios-18.7.11-22H384"]
+revision = "932eb960778810f60ea3b5d1a095c7312056b9d3"
+dependencies = ["PaganiArmDTPlatform"]
+build = ["{component}/scripts/build-pagani-battery.py", "--builtin", "--without-adsp"]
 
 [[component]]
 id = "PaganiHaptics"

@@ -8,12 +8,16 @@ from .util import Error, git
 
 def catalog(ctx):
     entries = load_toml(ctx.root / 'components.toml').get('component', [])
+    profile = ctx.board.get('board', {}).get('os_profile')
     result = {}
     for entry in entries:
         identifier = entry.get('id')
         if not identifier or identifier in result:
             raise Error(f'components.toml: missing or duplicate component id {identifier!r}')
-        result[identifier] = entry
+        override = entry.get('os_overrides', {}).get(profile, {})
+        if override.keys() - {'build', 'dependencies', 'revision'}:
+            raise Error(f'{identifier}: OS overrides support build, dependencies and revision')
+        result[identifier] = {**entry, **override}
     return result
 
 

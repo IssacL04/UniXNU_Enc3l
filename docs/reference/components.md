@@ -2,7 +2,9 @@
 
 `components.toml` in UniXNU records the maintained components. Profiles select
 canonical IDs through `[components] include`. The resolver adds dependencies
-and orders their build commands before their consumers.
+and orders their build commands before their consumers. A component with different kernel ABIs can override its
+`build`, `dependencies` and `revision` fields in `[component.os_overrides."<os_profile>"]`. Each override
+replaces the corresponding field for that profile.
 
 
 ## Find and select an implementation
