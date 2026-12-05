@@ -16,6 +16,25 @@ from unixnu.util import Error
 
 
 class NativeKernelTests(unittest.TestCase):
+    def test_archive_audit_reuses_only_the_pinned_decompressed_donor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cached = root / 'ipsw/22H384/kernelcache.decompressed'
+            cached.parent.mkdir(parents=True)
+            cached.write_bytes(b'known donor')
+            spec = {'kernelcache_sha256': hashlib.sha256(cached.read_bytes()).hexdigest()}
+            ctx = SimpleNamespace(out_root=root, option=lambda *args: None,
+                                  board={'ipsw': {'build': '22H384'}, 'kernel': {'prelink': spec}})
+            with patch.object(kernel.ipsw, 'Ipsw', side_effect=Error('IPSW needed')) as source:
+                self.assertEqual(kernel.donor_kernelcache(ctx, spec), cached)
+                source.assert_not_called()
+                cached.write_bytes(b'wrong donor')
+                with self.assertRaisesRegex(Error, 'IPSW needed'):
+                    kernel.donor_kernelcache(ctx, spec)
+                ctx.option = lambda *args: cached
+                with self.assertRaisesRegex(Error, 'does not match'):
+                    kernel.donor_kernelcache(ctx, spec)
+
     def test_prelink_failure_preserves_previous_output_and_keeps_diagnostics(self):
         self.check_prelink_publication(fail=True)
 

@@ -3,10 +3,11 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
-import struct
 import subprocess
+from kernel_target import check_object
 
 
 def main():
@@ -27,7 +28,10 @@ def main():
     command = compile_command(record, root / 'drivers' / args.component / (args.component + '.cpp'), obj)
     # Read-only but for the diagnostic log: NATIVE_UFS_LOG_WRITES=1 lets the log window of the unixnu partition (sheng-log=1) open and
     # its WRITE(10) and SYNCHRONIZE CACHE(10) pass; every other write command, and the Data store's window, stay refused.
-    command += ['-DNATIVE_UFS_SM8750=1', '-DUFS_ROOT_PARTITION=\"unixnu\"', '-DNATIVE_UFS_READ_ONLY=1', '-DNATIVE_UFS_LOG_WRITES=1',
+    log_writes = os.environ.get('XNU_NATIVE_UFS_LOG_WRITES', '1')
+    if log_writes not in ('0', '1'):
+        parser.error('XNU_NATIVE_UFS_LOG_WRITES must be 0 or 1')
+    command += ['-DNATIVE_UFS_SM8750=1', '-DUFS_ROOT_PARTITION=\"unixnu\"', '-DNATIVE_UFS_READ_ONLY=1', f'-DNATIVE_UFS_LOG_WRITES={log_writes}',
                 '-Wno-unused-function']
     if args.root_windows:
         command += ['-I', str(root / 'build/storage-abi/include'),
@@ -38,8 +42,7 @@ def main():
     else:
         command += ['-DNATIVE_UFS_PROBE_ONLY=1']
     subprocess.run(command, cwd=record['directory'], check=True)
-    if struct.unpack('<4I', obj.read_bytes()[:16]) != (0xfeedfacf, 0x100000c, 0, 1):
-        raise SystemExit('NativeUfs: expected ordinary ARM64 Mach-O object')
+    check_object(obj.read_bytes(), args.component)
     symbols = subprocess.check_output(['xcrun', 'nm', '-u', obj], text=True)
     if not args.root_windows and 'IOBlockStorageDevice' in symbols:
         raise SystemExit('Probe unexpectedly requires prelinked IOStorageFamily')

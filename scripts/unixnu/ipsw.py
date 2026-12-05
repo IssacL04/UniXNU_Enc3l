@@ -239,11 +239,18 @@ def im4p_payload(data):
     return items[3]
 
 
-def kernelcache(ctx, source):
+def kernelcache(ctx, source=None):
     """The decompressed arm64 kernelcache Mach-O of the IPSW, in out/ipsw (checked against the board pin)."""
     spec = ctx.board.get('kernel', {}).get('prelink', {})
-    out = source.cache / 'kernelcache.decompressed'
     pin = spec.get('kernelcache_sha256')
+    if source is None:
+        build = ctx.board.get('ipsw', {}).get('build')
+        if pin and build:
+            cached = ctx.out_root / 'ipsw' / build / 'kernelcache.decompressed'
+            if cached.is_file() and sha256_file(cached) == pin:
+                return cached
+        source = Ipsw(ctx)
+    out = source.cache / 'kernelcache.decompressed'
     if out.is_file() and (pin is None or sha256_file(out) == pin):
         return out
     if platform.system() == 'Linux':

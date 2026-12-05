@@ -172,6 +172,9 @@ def build_archives(ctx, env):
         else:
             parts = shlex.split(entry)
             label = f'archive-{index:02d}-{Path(parts[0]).stem}'
+            if '{kernelcache}' in parts:
+                cache = donor_kernelcache(ctx, ctx.board['kernel']['prelink'])
+                parts = [str(cache) if part == '{kernelcache}' else part for part in parts]
         executable = Path(parts[0])
         if executable.suffix in ('.py', '.sh'):
             script = executable if executable.is_absolute() else ctx.tree / 'scripts' / executable
@@ -305,6 +308,18 @@ def check_prelink_regressions(record, policy):
         raise Error('prelink lacks required absolute adapter branch relocations')
 
 
+def donor_kernelcache(ctx, spec):
+    cache = ctx.option('kernelcache', 'UNIXNU_KERNELCACHE') or (expand(ctx.tree / spec['kernelcache']) if spec.get('kernelcache') else None)
+    if not cache:
+        return ipsw.kernelcache(ctx)
+    if not cache.is_file():
+        raise Error(f'kernelcache not found: {cache}')
+    wanted = spec.get('kernelcache_sha256')
+    if wanted and sha256_file(cache) != wanted:
+        raise Error(f'{cache} does not match the kernelcache this board was qualified against (sha256 {wanted})')
+    return cache
+
+
 def prelink(ctx):
     """Produce out/<device>/kernel/kernel.macho from the XNU build and the original kernelcache."""
     spec = ctx.board.get('kernel', {}).get('prelink')
@@ -317,15 +332,7 @@ def prelink(ctx):
     if getattr(ctx.args, 'skip_prelink', False):
         return stage_native(kernel, output)
     log('kernel: prelink')
-    cache = ctx.option('kernelcache', 'UNIXNU_KERNELCACHE') or (expand(ctx.tree / spec['kernelcache']) if spec.get('kernelcache') else None)
-    if not cache:
-        # Not given: take it from the IPSW (--ipsw PATH_OR_URL, or the url of board.toml [ipsw]).
-        cache = ipsw.kernelcache(ctx, ipsw.Ipsw(ctx))
-    if not cache.is_file():
-        raise Error(f'kernelcache not found: {cache}')
-    wanted = spec.get('kernelcache_sha256')
-    if wanted and sha256_file(cache) != wanted:
-        raise Error(f'{cache} does not match the kernelcache this board was qualified against (sha256 {wanted})')
+    cache = donor_kernelcache(ctx, spec)
     output.parent.mkdir(parents=True, exist_ok=True)
     command = ['python3', ctx.tree / spec['tool'], '--kernel', kernel, '--prelinked', cache,
                f'--slide={spec["slide"]}']
