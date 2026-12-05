@@ -79,8 +79,8 @@ def toolchain_path(path=None):
 def linux_env(ctx):
     """Environment of the kernel step on a Linux host, with the toolchain of scripts/linux/setup-toolchain.py.
 
-    The xcrun shim answers every --sdk query with the fakeroot this build makes. The target is plain arm64 for
-    iOS 17, so the clang wrapper adds only the flag that keeps C++ static destructors in __mod_term_func.
+    The xcrun shim answers SDK queries with this build's fakeroot. The selected profile determines
+    the target ABI for both XNU and archive builders that replay its compile records.
     CCC_OVERRIDE_OPTIONS (read by the clang driver itself, so also by the archive builders that replay xnu's
     compile records) turns off two warnings that upstream clang has and Apple clang does not; the builders compile
     with -Werror.
@@ -92,13 +92,20 @@ def linux_env(ctx):
         if not path.exists():
             raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
     fakeroot = ctx.tree / '.cache/fakeroot'
+    profile = ctx.board.get('os', {})
+    arch = profile.get('arch', 'arm64')
+    version = profile.get('ios_version', '17.0')
+    flags = ['-mllvm', '-disable-atexit-based-global-dtor-lowering']
+    if arch == 'arm64e':
+        flags.append('-fptrauth-function-pointer-type-discrimination')
+        flags.extend(f'-D__ARM_ARCH_8_{level}__=1' for level in range(2, 6))
     return {'PATH': os.pathsep.join([str(clt / 'bin'), str(toolchain / 'bin'), os.environ.get('PATH', '')]),
             'LC_ALL': 'C', 'CLT_PREFIX': str(clt), 'XCTOOLCHAIN_PREFIX': str(xctoolchain),
             'XNU_TOOLCHAIN_BIN': f'{clt / "bin"} {xctoolchain / "bin"}',
-            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': '17.0',
+            'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': version,
             'UNIXNU_PLATFORM_PATH': str(fakeroot / 'Platforms/iPhoneOS.platform'),
-            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': 'arm64-apple-ios17.0',
-            'CROSS_EXTRA_FLAGS': '-mllvm -disable-atexit-based-global-dtor-lowering',
+            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': f'{arch}-apple-ios{version}',
+            'CROSS_EXTRA_FLAGS': ' '.join(flags),
             'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
 
 
@@ -187,7 +194,7 @@ def build(ctx, modules):
     env.update(xnu_env(ctx))
     env.update(version_env(modules, ctx))
     if ctx.schema_version == 2:
-        env['UNIXNU_PATCH_LIST'] = str(patches.prepare(ctx, modules))
+        env['UNIXNU_PATCH_LIST'] = str(patches.prepare(ctx, modules, env))
         generated = ctx.tree / 'build/generated'
         generated.mkdir(parents=True, exist_ok=True)
         env['UNIXNU_GENERATED_DIR'] = str(generated)

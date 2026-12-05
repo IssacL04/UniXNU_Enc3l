@@ -14,6 +14,7 @@ import platform
 import plistlib
 import struct
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -181,8 +182,7 @@ class Ipsw:
 def decrypt_aea(path):
     """Decrypt an AEA archive beside it (name without .aea), cached with the sha256 of both files.
 
-    The key is fetched by `ipsw fw aea --key` from the key URL in the archive header and passed to macOS aea;
-    it is not written to disk or the log.
+    Linux uses ipsw's native AEA decoder. On macOS the key is passed to Apple's aea tool.
     """
     out = path.with_suffix('')
     record = out.with_suffix(out.suffix + '.json')
@@ -191,23 +191,23 @@ def decrypt_aea(path):
         if data.get('aea_sha256') == json.loads(path.with_suffix(path.suffix + '.json').read_text()).get('sha256') \
                 and data.get('size') == out.stat().st_size:
             return out
-    if platform.system() != 'Darwin':
-        raise Error(f'{path.name} is AEA encrypted; decrypting it needs macOS /usr/bin/aea')
-    tool('aea', 'macOS /usr/bin/aea decrypts AEA disk images')
-    ipsw = tool('ipsw', 'the ipsw tool fetches the AEA key (brew install blacktop/tap/ipsw)')
-    log(f'ipsw: fetching the AEA key of {path.name}')
-    result = subprocess.run([ipsw, 'fw', 'aea', '--key', str(path)], capture_output=True, text=True)
-    keys = [line.strip() for line in result.stdout.splitlines() if line.strip().startswith('base64:')]
-    if result.returncode or len(keys) != 1:
-        raise Error(f'could not fetch the AEA key of {path.name}: {result.stderr.strip()[-300:]}')
-    partial = out.with_suffix(out.suffix + '.partial')
-    log(f'ipsw: decrypting {path.name}')
-    result = subprocess.run(['/usr/bin/aea', 'decrypt', '-i', str(path), '-o', str(partial), '-key-value', keys[0]],
-                            capture_output=True, text=True)
-    if result.returncode:
-        partial.unlink(missing_ok=True)
-        raise Error(f'aea decrypt of {path.name} failed: {result.stderr.strip()[-300:]}')
-    partial.rename(out)
+    ipsw = tool('ipsw', 'install the ipsw CLI to decode Apple Encrypted Archives')
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        partial = Path(tmp) / out.name
+        log(f'ipsw: decrypting {path.name}')
+        if platform.system() == 'Darwin':
+            tool('aea', 'macOS /usr/bin/aea decrypts AEA disk images')
+            result = subprocess.run([ipsw, 'fw', 'aea', '--key', str(path)], capture_output=True, text=True)
+            keys = [line.strip() for line in result.stdout.splitlines() if line.strip().startswith('base64:')]
+            if result.returncode or len(keys) != 1:
+                raise Error(f'could not fetch the AEA key of {path.name}')
+            command = ['/usr/bin/aea', 'decrypt', '-i', str(path), '-o', str(partial), '-key-value', keys[0]]
+        else:
+            command = [ipsw, 'fw', 'aea', '--output', tmp, str(path)]
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode or not partial.is_file() or partial.stat().st_size == 0:
+            raise Error(f'AEA decoding failed for {path.name} (exit {result.returncode})')
+        partial.replace(out)
     source = json.loads(path.with_suffix(path.suffix + '.json').read_text())
     record.write_text(json.dumps({'member': source.get('member'), 'aea_sha256': source.get('sha256'),
                                   'size': out.stat().st_size, 'sha256': sha256_file(out)}, indent=2) + '\n')

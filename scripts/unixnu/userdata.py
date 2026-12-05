@@ -50,6 +50,18 @@ def target_partition(spec):
     return name
 
 
+def partition_window(spec):
+    capacity = (spec['last_lba'] - spec['first_lba'] + 1) * spec.get('lba_bytes', 4096)
+    base = spec.get('base_mib', 0)
+    limit = spec.get('limit_mib')
+    if type(base) is not int or (limit is not None and type(limit) is not int) or (base and limit is None):
+        raise Error('userdata.base_mib requires an integer offset and an explicit integer limit_mib')
+    start, end = base * MIB, capacity if limit is None else limit * MIB
+    if not 0 <= start < end <= capacity:
+        raise Error('userdata image window is outside the selected partition')
+    return capacity, start, end
+
+
 def image_size(dmg):
     if platform.system() != 'Darwin':
         return udif.Image(dmg).size
@@ -98,7 +110,7 @@ def build(ctx, dry_run=False):
     if platform.system() == 'Darwin':
         tool('hdiutil', 'the disk images are attached with macOS hdiutil')
     source = Ipsw(ctx)
-    capacity = (spec['last_lba'] - spec['first_lba'] + 1) * spec.get('lba_bytes', 4096)
+    capacity, start, end = partition_window(spec)
     windows = []
     for window in spec.get('windows', []):
         try:
@@ -115,7 +127,7 @@ def build(ctx, dry_run=False):
         for window in windows:
             name, size, _ = source.info(window['component'])
             log(f'userdata: {window["name"]} would be extracted from {name} ({size >> 20} MiB)')
-        log(f'userdata: target partition {partition}, dry run, nothing extracted or written')
+        log(f'userdata: {partition} bytes [{start}, {end}), dry run, nothing extracted or written')
         return None
     sources = [(window['name'], source.disk_image(window['component'])) for window in windows]
     layout, cursor = [], MIB
@@ -139,9 +151,9 @@ def build(ctx, dry_run=False):
     if len(layout) + len(objects) > 8 or len(layout) > 4 or len(objects) > 4:
         raise Error('the root manifest holds at most 4 windows and 4 data objects')
     total = cursor
-    log(f'userdata: image {total} bytes ({total / 2**30:.2f} GiB) in a partition of {capacity} bytes')
-    if total > capacity:
-        raise Error('the image is larger than the userdata partition')
+    log(f'userdata: image {total} bytes ({total / 2**30:.2f} GiB), {partition} bytes [{start}, {end})')
+    if total > end - start:
+        raise Error('the image is larger than the selected userdata window')
     for name, dmg in sources:
         log(f'userdata: {name} from {dmg.name}')
     out, image, report = paths(ctx)
@@ -185,9 +197,12 @@ def build(ctx, dry_run=False):
     data = {'image_bytes': total, 'image_sha256': sha256_file(image), 'manifest_sha256': hashlib.sha256(bytes(header)).hexdigest(),
             'windows': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in entries],
             'objects': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in object_entries],
-            'userdata_bytes': capacity, 'partition': partition, 'flash_command': f'fastboot flash {partition} {image}',
+            'userdata_bytes': capacity, 'partition': partition, 'partition_offset_bytes': start, 'partition_limit_bytes': end,
             'source': 'remote' if source.remote else 'local', 'hardware_tested': False}
+    if start == 0 and end == capacity:
+        data['flash_command'] = f'fastboot flash {partition} {image}'
     report.write_text(json.dumps(data, indent=2) + '\n')
     log(f'userdata: {image}')
-    log(f'flash it yourself with: {data["flash_command"]}')
+    if 'flash_command' in data:
+        log(f'flash it yourself with: {data["flash_command"]}')
     return image

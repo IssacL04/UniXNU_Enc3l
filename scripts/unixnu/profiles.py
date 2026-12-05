@@ -17,13 +17,14 @@ def merge(base, overlay):
 
 
 def resolve_os(ctx, wanted):
-    """--os 17, 26 or 27 (the OS major version) or a full profiles/os directory name."""
-    names = sorted(path.name for path in (ctx.root / 'profiles/os').iterdir() if path.is_dir())
+    """Resolve a full profile name or an unambiguous iOS/iPadOS major version."""
+    roots = (ctx.root / 'profiles/os', ctx.device / 'profiles/os')
+    names = sorted({p.parent.name for root in roots for p in root.glob('*/profile.toml')})
     if wanted in names:
         return wanted
-    matches = [name for name in names if name.startswith(f'ipados-{wanted}.')]
+    matches = [name for name in names if name.startswith((f'ios-{wanted}.', f'ipados-{wanted}.'))]
     if len(matches) != 1:
-        raise Error(f'--os {wanted}: expected one of {", ".join(names)} or 17, 26, 27')
+        raise Error(f'--os {wanted}: choose a profile from {", ".join(names)}')
     return matches[0]
 
 
@@ -38,7 +39,9 @@ def load(ctx, allow_fetch=False):
     if Path(os_name).name != os_name or os_name in ('.', '..'):
         raise Error('[board] os_profile must be a profile directory name')
     ctx.soc = feeds.resolve_soc(ctx, soc_name, allow_fetch)
-    os_root = ctx.root / 'profiles/os' / os_name
+    os_root = ctx.device / 'profiles/os' / os_name
+    if not (os_root / 'profile.toml').is_file():
+        os_root = ctx.root / 'profiles/os' / os_name
     arch_name = load_toml(os_root / 'profile.toml').get('os', {}).get('arch', 'arm64')
     if arch_name not in ('arm64', 'arm64e'):
         raise Error(f'{os_name}: [os] arch must be arm64 or arm64e')
