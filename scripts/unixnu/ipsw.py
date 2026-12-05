@@ -224,7 +224,7 @@ def _der(data, at):
     return tag, at, length
 
 
-def im4p_payload(data):
+def im4p_payload(data, expected_type=None):
     """The payload of an IM4P (DER: IM4P, type, version, data, ...)."""
     tag, start, length = _der(data, 0)
     if tag != 0x30:
@@ -236,7 +236,44 @@ def im4p_payload(data):
         at = body + size
     if len(items) < 4 or items[0] != b'IM4P':
         raise Error('not an IM4P')
+    if expected_type is not None and items[1] != expected_type:
+        raise Error(f'unexpected IM4P type {items[1]!r}, expected {expected_type!r}')
     return items[3]
+
+
+def static_trust_bundle(ctx, source=None):
+    """Pack the pinned production StaticTrustCache into DarwinBoot's single-module offset table."""
+    payload = ctx.board['payload']
+    member = payload['static_trust_cache_member']
+    donor = ctx.board['ipsw']
+    pin = donor.get('sha256', {}).get(member)
+    if not pin or Path(member).name != member or not payload.get('trust_cache_sha256'):
+        raise Error('static trust cache needs a pinned IPSW member and a pinned bundle')
+    directory = ctx.out_root / 'ipsw' / donor['build']
+    path = directory / member
+    if source is not None or not path.is_file():
+        source = source or Ipsw(ctx)
+        if Path(source.member('StaticTrustCache')).name != member:
+            raise Error('static trust cache member differs from the selected IPSW identity')
+        path = source.extract('StaticTrustCache')
+    original = path.read_bytes()
+    if hashlib.sha256(original).hexdigest() != pin:
+        raise Error(f'{path}: static trust cache differs from its IPSW pin')
+    module = im4p_payload(original, expected_type=b'trst')
+    if (len(module) < 24 or struct.unpack_from('<I', module)[0] != 2
+            or len(module) != 24 + 24 * struct.unpack_from('<I', module, 20)[0]):
+        raise Error(f'{path}: invalid version-2 static trust cache')
+    bundle = struct.pack('<II', 1, 8) + module
+    digest = hashlib.sha256(bundle).hexdigest()
+    if digest not in payload['trust_cache_sha256']:
+        raise Error('static trust cache bundle differs from its payload pin')
+    output = directory / 'static.trustcache.bundle'
+    if not output.is_file() or sha256_file(output) != digest:
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            candidate = Path(tmp) / output.name
+            candidate.write_bytes(bundle)
+            candidate.replace(output)
+    return output
 
 
 def kernelcache(ctx, source=None):

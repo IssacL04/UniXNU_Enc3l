@@ -16,7 +16,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import kernel as kernel_step
+from . import ipsw, kernel as kernel_step
 from .util import Error, expand, log, run, sha256_file, tool
 
 EPOCH = 315532800   # 1980-01-01, the first FAT timestamp; keeps the volume reproducible
@@ -115,6 +115,29 @@ def skip_setup_seed(ctx, base, tool_path, tool_args=()):
     return seed
 
 
+def trust_cache_input(ctx):
+    """Read the exact bytes to stage, using the board's pinned donor cache when configured."""
+    spec = ctx.board['payload']
+    allowed = spec.get('trust_cache_sha256')
+    if spec.get('static_trust_cache_member') and not allowed:
+        raise Error('the configured static trust cache requires a pinned bundle')
+    owner = getattr(ctx.args, 'owner_trust_cache', None)
+    explicit = owner or getattr(ctx.args, 'trust_cache', None)
+    if explicit:
+        path = expand(explicit)
+    elif spec.get('static_trust_cache_member'):
+        path = ipsw.static_trust_bundle(ctx)
+    else:
+        return None
+    if not path.is_file():
+        raise Error(f'trust cache not found: {path}')
+    data = path.read_bytes()
+    if (allowed and (spec.get('static_trust_cache_member') or not owner)
+            and hashlib.sha256(data).hexdigest() not in allowed):
+        raise Error(f'{path} is not one of the trust caches this board accepts (board.toml [payload] trust_cache_sha256)')
+    return data
+
+
 def build(ctx, kernel=None):
     log('payload')
     spec = ctx.board.get('payload')
@@ -131,14 +154,7 @@ def build(ctx, kernel=None):
     line = check_args(arguments)
     log(f'kernel args: {line}')
     check_native_root(kernel, arguments, bool(ctx.board.get('adt', {}).get('defaults', {}).get('u32', {}).get('vmm-present')))
-    owner_trust = getattr(args, 'owner_trust_cache', None)
-    trust = expand(owner_trust or args.trust_cache) if (owner_trust or getattr(args, 'trust_cache', None)) else None
-    if trust:
-        allowed = spec.get('trust_cache_sha256')
-        if not trust.is_file():
-            raise Error(f'trust cache not found: {trust}')
-        if allowed and not owner_trust and sha256_file(trust) not in allowed:
-            raise Error(f'{trust} is not one of the trust caches this board accepts (board.toml [payload] trust_cache_sha256)')
+    trust = trust_cache_input(ctx)
     data = expand(args.data_ramdisk) if getattr(args, 'data_ramdisk', None) else None
     check_data_input(ctx, data)
     if data and not data.is_file():
@@ -194,8 +210,8 @@ def build(ctx, kernel=None):
             boot_args = ' '.join([line, *spec.get('install', {}).get('confirm_args', [])])
             run(['python3', ctx.tree / 'scripts/seal-source-crypto-kernel.py', payloads / 'kernel.macho', '--kernel-args', boot_args],
                 cwd=ctx.tree, env=dict(os.environ, **kernel_step.version_env({}, ctx)), log_file=ctx.logs / 'payload-seal.log')
-    if trust:
-        shutil.copyfile(trust, payloads / 'kernel.macho.trustcache')
+    if trust is not None:
+        (payloads / 'kernel.macho.trustcache').write_bytes(trust)
     if addon:
         shutil.copyfile(addon, payloads / 'kernel.macho.gpuaddon')
     if policies:
@@ -206,7 +222,7 @@ def build(ctx, kernel=None):
         from .devicetree import compile_hardware, generate
         dtb = compile_hardware(ctx)
         (payloads / 'kernel.macho.adt').write_bytes(generate(
-            dtb, ctx.board, unique_chip_id=seed, data=bool(data), trust=bool(trust), addon=bool(addon),
+            dtb, ctx.board, unique_chip_id=seed, data=bool(data), trust=trust is not None, addon=bool(addon),
             root_policies=bool(policies)))
     else:
         command = ['python3', ctx.tree / adt['tool'], '--output', payloads / 'kernel.macho.adt', '--dram-size', str(spec['dram_size'])]
@@ -218,7 +234,7 @@ def build(ctx, kernel=None):
             command += ['--unique-chip-id', seed]
         if data:
             command.append('--packed-data-ramdisk' if adt.get('packed_data_ramdisk') else '--data-ramdisk')
-        if trust:
+        if trust is not None:
             command.append('--trust-cache')
         if addon:
             command.append('--gpu-addon')
@@ -265,7 +281,8 @@ def build(ctx, kernel=None):
     write_volume(stage, image, spec.get('volume', 'UNIXNU')[:11], size)
     data_report = {'kernel_sha256': sha256_file(kernel), 'payload_kernel_sha256': sha256_file(payloads / 'kernel.macho'),
                    'adt_sha256': sha256_file(payloads / 'kernel.macho.adt'), 'kernel_args': line,
-                   'trust_cache_sha256': sha256_file(trust) if trust else None, 'gpu_addon_sha256': sha256_file(addon) if addon else None,
+                   'trust_cache_sha256': hashlib.sha256(trust).hexdigest() if trust is not None else None,
+                   'gpu_addon_sha256': sha256_file(addon) if addon else None,
                    'data_ramdisk_sha256': sha256_file(data) if data else None, 'skip_setup': bool(getattr(args, 'skip_setup', False)), 'panic_screen': bool(spec.get('panic_screen')),
                    'payload_sha256': sha256_file(image), 'payload_bytes': image.stat().st_size, 'hardware_tested': False}
     report.write_text(json.dumps(data_report, indent=2) + '\n')

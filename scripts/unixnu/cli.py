@@ -32,7 +32,7 @@ def common():
     p.add_argument('--kernel', metavar='FILE', help='prelinked kernel Mach-O for the payload (default: the kernel step output)')
     p.add_argument('--kernel-arg', action='append', metavar='NAME[=VALUE]', help='extra kernel boot argument (repeatable)')
     p.add_argument('--trust-cache', metavar='FILE', help='trust cache bundle for the payload')
-    p.add_argument('--owner-trust-cache', metavar='FILE', help='owner-signed trust cache bundle that carries the original caches and extra modules; replaces --trust-cache and skips the board allow-list')
+    p.add_argument('--owner-trust-cache', metavar='FILE', help='owner-signed trust cache bundle; boards configured for a donor static trust cache require their pinned bundle')
     p.add_argument('--skip-setup', action='store_true', help='mark Setup as done in the Data seed, so the Hello pages are skipped (needs --data-ramdisk; optional)')
     p.add_argument('--data-ramdisk', metavar='FILE', help='preserved Data ramdisk seed for this installation')
     p.add_argument('--init-data', action='store_true', help='create and retain a new Data seed from the IPSW for a FIRST installation; requires kernel build')
@@ -213,6 +213,8 @@ def cmd_ipsw(ctx):
     for component in components:
         if component == 'KernelCache':
             print(ipsw.kernelcache(ctx, source))
+        elif component == 'StaticTrustCache' and ctx.board.get('payload', {}).get('static_trust_cache_member'):
+            print(ipsw.static_trust_bundle(ctx, source))
         else:
             print(source.extract(component))
 
