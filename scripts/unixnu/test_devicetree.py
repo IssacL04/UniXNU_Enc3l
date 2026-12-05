@@ -70,8 +70,26 @@ class AdtHandoff(unittest.TestCase):
             with self.subTest(phys=phys), self.assertRaisesRegex(Error, 'phys'):
                 self.adt(psci + providers + usb(phys))
         unexported = providers.replace('unixnu,adt-name = "hs";', '')
-        with self.assertRaisesRegex(Error, 'PHY missing from the ADT'):
+        with self.assertRaisesRegex(Error, 'phys provider missing from the ADT'):
             self.adt(psci + unexported + usb('&hs'))
+
+    def test_darwin_provider_handles(self):
+        providers = ('gic: gic { unixnu,adt-name = "intc"; phandle = <21>; interrupt-controller; #interrupt-cells = <3>; };'
+                     'dma: dma { unixnu,adt-name = "dma"; phandle = <22>; };'
+                     'spare: spare { unixnu,adt-name = "spare"; phandle = <23>; };')
+        device = ('bus { interrupt-parent = <&gic>; device { unixnu,adt-name = "device";'
+                  ' interrupts = <0 20 4>; iommu-parent = <&dma &spare>; }; };')
+        raw = self.adt(providers + device, cpus=1)
+        for handle in (21, 22, 23):
+            self.assertEqual(raw.count(struct.pack('<32sII', b'AAPL,phandle', 4, handle)), 1)
+        self.assertIn(struct.pack('<32sIII', b'iommu-parent', 8, 22, 23), raw)
+        self.assertNotIn(b'AAPL,phandle', self.adt(providers, cpus=1))
+        for before, after, why in [('unixnu,adt-name = "intc";', '', 'interrupt controller'),
+                                   ('interrupt-controller;', '', 'interrupt controller'),
+                                   ('unixnu,adt-name = "dma";', '', 'iommu-parent'),
+                                   ('phandle = <22>;', 'phandle = <22>; AAPL,phandle = <21>;', 'AAPL,phandle')]:
+            with self.subTest(before=before), self.assertRaisesRegex(Error, why):
+                self.adt(providers.replace(before, after) + device, cpus=1)
 
     def test_loader_seed_reservation(self):
         psci = 'psci { compatible = "arm,psci-1.0"; method = "smc"; };'

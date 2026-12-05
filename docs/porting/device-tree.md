@@ -62,6 +62,8 @@ See the [device template](/porting/device-repository) and [SoC support](/porting
 | `reg` | Address/size tuples using the parent's cell widths | Translated physical u64 address/size pairs |
 | `interrupts` | Specifiers using the referenced controller's `#interrupt-cells` | Little-endian cells |
 | `interrupt-parent` | Controller phandle | Little-endian phandle |
+| `iommu-parent` | Ordered phandles of the device's mapper providers | Little-endian u32 array used by Darwin's indexed mapper lookup |
+| `AAPL,phandle` | The node's own FDT phandle | IOKit provider ID. Generated for targets of exported `interrupt-parent` and `iommu-parent` references. Other exported providers can specify it explicitly. |
 | `iommus`, `clocks`, `phys` | Phandle and provider-defined argument cells | Little-endian cells |
 | `unixnu,adt-name` | Exported hardware node name | Child name under `/arm-io` |
 | `unixnu,cluster-type` | `"E"` or `"P"` on a CPU node | `cluster-type`, the character as a little-endian u32 |

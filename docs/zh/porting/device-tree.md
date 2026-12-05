@@ -61,6 +61,8 @@ payload 步骤运行 `dtc`，在解析后的输出目录写入 `device-tree/hard
 | `reg` | 按父节点 cell 宽度编码的地址和长度 | 转换后的物理 u64 地址与长度对 |
 | `interrupts` | 按控制器 `#interrupt-cells` 编码的描述符 | 小端 cell |
 | `interrupt-parent` | 控制器 phandle | 小端 phandle |
+| `iommu-parent` | 设备引用的映射器提供者 phandle，按索引排列 | Darwin 查找映射器时使用的小端 u32 数组 |
+| `AAPL,phandle` | 本节点的 FDT phandle | IOKit 提供者标识。生成器为导出节点的 `interrupt-parent` 和 `iommu-parent` 引用目标写入该属性。其他导出节点也可以显式指定。 |
 | `iommus`, `clocks`, `phys` | phandle 和提供者定义的参数 cell | 小端 cell |
 | `unixnu,adt-name` | 导出的硬件节点名 | `/arm-io` 下的子节点名 |
 | `unixnu,cluster-type` | CPU 节点上的 `"E"` 或 `"P"` | `cluster-type`，该字符的小端 u32 |

@@ -664,7 +664,7 @@ build = ["build-arm-platform.py"]
 outputs = ["build/armcpu/libArmCpu.a", "build/armdt-platform/libArmDTPlatform.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "7e2a5e28643c6b4936afc1e86075f896e921c7ab"
+revision = "08b2bbef28703036dc502a333c3fbaabe5f8ec4e"
 source_files = ["ArmCpu.cpp", "ArmCpuSpiGate.h", "CpuFreqGovernor.h", "PsciIdle.h"]
 
 [[component]]
@@ -687,7 +687,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "7e2a5e28643c6b4936afc1e86075f896e921c7ab"
+revision = "08b2bbef28703036dc502a333c3fbaabe5f8ec4e"
 source_files = ["ArmDTPlatform.cpp", "PlatformHalt.h", "PlatformRtc.h"]
 
 [[component]]
@@ -824,7 +824,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "7e2a5e28643c6b4936afc1e86075f896e921c7ab"
+revision = "08b2bbef28703036dc502a333c3fbaabe5f8ec4e"
 dependencies = ["QcomGeniSpi", "Sm8750Platform", "PaganiArmDTPlatform", "PaganiSensors"]
 source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h", "PaganiGeniTouchController.cpp", "TouchDma.h", "TouchBoard.h", "TouchDmaCache.h", "TouchGeniIdle.h", "Drv2Lock.h", "S3910Geni.c", "S3910Geni.h", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
 runtime_identifiers = ["PaganiButtons", "PaganiTouch", "PaganiGeniTouchController"]
@@ -890,7 +890,7 @@ build = ["{component}/scripts/build-pagani-adsp.py", "--append-to", "{tree}/buil
 outputs = ["build/pagani-adsp/libPaganiAdsp.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "7e2a5e28643c6b4936afc1e86075f896e921c7ab"
+revision = "08b2bbef28703036dc502a333c3fbaabe5f8ec4e"
 dependencies = ["NativeUfs", "PaganiArmCpu", "PaganiArmDTPlatform"]
 build = ["{component}/scripts/build-pagani-adsp.py", "--darwin24"]
 
@@ -933,7 +933,7 @@ build = ["{component}/scripts/build-pagani-battery.py", "--append-to", "{tree}/b
 outputs = ["build/pagani-battery/libPaganiBattery.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "7e2a5e28643c6b4936afc1e86075f896e921c7ab"
+revision = "08b2bbef28703036dc502a333c3fbaabe5f8ec4e"
 dependencies = ["PaganiArmDTPlatform", "PaganiAdsp"]
 build = ["{component}/scripts/build-pagani-battery.py", "--builtin", "--board-adsp"]
 
@@ -982,7 +982,7 @@ build = ["{component}/scripts/build-pagani-sensors.py", "--kernelcache", "{out}/
 outputs = ["build/pagani-sensors/libPaganiSensors.a"]
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "7e2a5e28643c6b4936afc1e86075f896e921c7ab"
+revision = "08b2bbef28703036dc502a333c3fbaabe5f8ec4e"
 dependencies = ["PaganiAdsp"]
 source_files = ["PaganiSensorFiles.cpp", "SensorCalibrationFile.h", "SensorRpcMemory.h", "SensorsPack.c", "SensorsPack.h", "SensorsRpc.c", "SensorsRpc.h", "PaganiMotionHub.cpp", "PaganiMotionDevice.cpp", "PaganiMotionDevice.h", "PaganiMotionSession.cpp", "PaganiMotionSession.h", "SensorsCore.c", "SensorsSsc.c", "SensorsPb.c", "SensorsFixed.c", "SensorsOrient.c"]
 runtime_identifiers = ["PaganiSensorFiles", "PaganiMotionHub", "PaganiMotionDevice", "PaganiMotionSession", "sns_core_receive", "sns_core_demand"]

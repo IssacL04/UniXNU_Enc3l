@@ -212,7 +212,7 @@ U32 = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-c
        'clock-frequency', 'timebase-frequency', 'qcom,fastrpc-context-bank'}
 U64 = {'redistributor-stride'}
 FLAGS = {'interrupt-controller', 'dma-coherent', 'qcom,use-3-lvl-tables'}
-REFERENCES = {'interrupt-parent': None, 'iommus': '#iommu-cells', 'clocks': '#clock-cells', 'phys': '#phy-cells'}
+REFERENCES = {'interrupt-parent': None, 'iommu-parent': None, 'iommus': '#iommu-cells', 'clocks': '#clock-cells', 'phys': '#phy-cells'}
 
 
 def hardware_properties(entry, handles, base=0):
@@ -238,8 +238,8 @@ def hardware_properties(entry, handles, base=0):
                 target = handles.get(cells[index])
                 if target is None or not target.enabled():
                     raise Error(f'{entry.name}: unresolved {key} reference')
-                if key == 'phys' and 'unixnu,adt-name' not in target.properties:
-                    raise Error(f'{entry.name}: phys refers to a PHY missing from the ADT')
+                if key in ('phys', 'interrupt-parent', 'iommu-parent') and 'unixnu,adt-name' not in target.properties:
+                    raise Error(f'{entry.name}: {key} provider missing from the ADT')
                 count = target.scalar(REFERENCES[key]) if REFERENCES[key] else 0
                 index += count + 1
             if index != len(cells) or not cells:
@@ -269,9 +269,12 @@ def hardware_properties(entry, handles, base=0):
             handle = provider.scalar('interrupt-parent') if provider else None
             controller = handles.get(handle)
             cells = entry.cells(key)
-            width = controller.scalar('#interrupt-cells') if controller else 0
-            if not width or len(cells) % width:
-                raise Error(f'{entry.name}: interrupt provider or specifier is invalid')
+            if (not controller or not controller.enabled() or 'unixnu,adt-name' not in controller.properties
+                    or 'interrupt-controller' not in controller.properties):
+                raise Error(f'{entry.name}: interrupt controller missing from the ADT')
+            width = controller.scalar('#interrupt-cells')
+            if not width or not cells or len(cells) % width:
+                raise Error(f'{entry.name}: invalid interrupt specifier')
             properties.append((key, struct.pack(f'<{len(cells)}I', *cells)))
             if 'interrupt-parent' not in entry.properties:
                 properties.append(('interrupt-parent', struct.pack('<I', handle)))
@@ -414,9 +417,24 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
     if len(set(names)) != len(names):
         raise Error('Exported ADT hardware names must be unique')
     base, size = arm_io_window(hardware)
+    devices = [hardware_properties(entry, handles, base) for entry in hardware]
+    # IOKit indexes interrupt controllers and per-device IOMapper services by
+    # AAPL,phandle. Keep the FDT handle too for drivers that read iommus.
+    native_handles = set()
+    for props in devices:
+        for key, raw in props:
+            if key in ('interrupt-parent', 'iommu-parent'):
+                native_handles.update(struct.unpack(f'<{len(raw) // 4}I', raw))
+    for entry, props in zip(hardware, devices):
+        handle = entry.scalar('phandle', 0)
+        explicit = 'AAPL,phandle' in entry.properties
+        if explicit and (not handle or entry.scalar('AAPL,phandle') != handle):
+            raise Error(f'{entry.name}: AAPL,phandle must match its FDT phandle')
+        if explicit or handle in native_handles:
+            props.append(('AAPL,phandle', struct.pack('<I', handle)))
     children.append(node('arm-io', [('device_type', b'arm-io\0'), ('#address-cells', struct.pack('<I', 2)),
                          ('#size-cells', struct.pack('<I', 2)), ('ranges', struct.pack('<QQQ', 0, base, size))],
-                         [node(name, hardware_properties(entry, handles, base)) for name, entry in zip(names, hardware)]))
+                         [node(name, props) for name, props in zip(names, devices)]))
     for name in ('defaults', 'options', 'product', 'buttons'):
         if name in platform or name in ('defaults', 'options', 'product'):
             children.append(platform_node(name, platform.get(name, {})))
