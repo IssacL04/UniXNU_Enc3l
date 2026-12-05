@@ -16,6 +16,21 @@ from unixnu.util import Error
 
 
 class NativeKernelTests(unittest.TestCase):
+    def test_optional_ufs_archives_on_a_fresh_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = {'XNU_BUILD_ARCHIVES': True, 'XNU_NATIVE_UFS_ARCHIVE': '{tree}/root.a',
+                      'XNU_NATIVE_UFS_FAMILY_ARCHIVE': '{tree}/family.a'}
+            ctx = SimpleNamespace(tree=root, device=root, schema_version=2, board={}, component_specs=[],
+                                  need_config=lambda: config)
+            kernel.build_archives(ctx, {})
+            kernel.build_archives(ctx, {'XNU_NATIVE_UFS': '0'})
+            for key in ('XNU_NATIVE_UFS_ARCHIVE', 'XNU_NATIVE_UFS_FAMILY_ARCHIVE'):
+                with self.assertRaisesRegex(Error, key + ':'):
+                    kernel.build_archives(ctx, {'XNU_NATIVE_UFS': '1'})
+                (root / Path(config[key]).name).touch()
+            kernel.build_archives(ctx, {'XNU_NATIVE_UFS': '1'})
+
     def test_archive_audit_reuses_only_the_pinned_decompressed_donor(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

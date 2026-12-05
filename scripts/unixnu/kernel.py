@@ -185,6 +185,9 @@ def build_archives(ctx, env):
         run(parts, cwd=ctx.tree, env=env, log_file=ctx.logs / f'{label}.log')
         components.sync_outputs(ctx, ctx.modules)
     for key, value in sorted(xnu_env(ctx).items()):
+        if key in ('XNU_NATIVE_UFS_ARCHIVE', 'XNU_NATIVE_UFS_FAMILY_ARCHIVE') and env.get('XNU_NATIVE_UFS') != '1':
+            # The signed root archive is only produced (and linked) for a UFS build.
+            continue
         if key.endswith('_ARCHIVE') and value.endswith('.a') and not Path(value).is_file():
             raise Error(f'{key}: {value} not found; supply the archive or its build recipe')
 
