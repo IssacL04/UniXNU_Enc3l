@@ -1,0 +1,51 @@
+"""PSCI handoff from the firmware FDT to XNU's canonical ADT node."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from . import devicetree
+from .util import Error
+
+
+class PsciHandoff(unittest.TestCase):
+    def adt(self, firmware, cpus=2):
+        entries = ''.join(f'cpu@{i} {{ compatible = "arm,cpu"; reg = <{i}>; }};' for i in range(cpus))
+        source = f'''/dts-v1/;
+        / {{
+            compatible = "test,board"; model = "test";
+            #address-cells = <1>; #size-cells = <1>;
+            memory@80000000 {{ device_type = "memory"; reg = <0x80000000 0x10000000>; }};
+            cpus {{ #address-cells = <1>; #size-cells = <0>; timebase-frequency = <19200000>; {entries} }};
+            {firmware}
+        }};'''
+        with tempfile.TemporaryDirectory() as directory:
+            dtb = Path(directory) / 'test.dtb'
+            subprocess.run(['dtc', '-q', '-O', 'dtb', '-o', dtb, '-'], input=source, text=True, check=True)
+            return devicetree.generate(dtb, {})
+
+    def test_both_conduits_on_one_or_more_cpus(self):
+        for method in ('smc', 'hvc'):
+            psci = f'psci {{ compatible = "arm,psci-1.0"; method = "{method}"; }};'
+            for cpus in (1, 2):
+                with self.subTest(method=method, cpus=cpus):
+                    adt = self.adt('soc {' + psci + '};', cpus)
+                    expected = devicetree.node('psci', [('compatible', b'arm,psci-1.0\0'), ('method', method.encode() + b'\0')])
+                    self.assertEqual(adt.count(expected), 1)
+                    self.assertIn(expected, self.adt(psci, cpus))
+
+    def test_disabled_and_ambiguous_firmware(self):
+        psci = 'psci { compatible = "arm,psci-0.2"; method = "smc"; };'
+        disabled = 'soc { status = "disabled";' + psci + '};'
+        expected = devicetree.node('psci', [('compatible', b'arm,psci-0.2\0'), ('method', b'smc\0')])
+        self.assertNotIn(expected, self.adt(disabled, 1))
+        self.assertIn(expected, self.adt(disabled + psci))
+        with self.assertRaisesRegex(Error, 'PSCI'):
+            self.adt(disabled)
+        with self.assertRaisesRegex(Error, 'PSCI'):
+            self.adt(psci + 'soc {' + psci + '};')
+
+    def test_missing_or_invalid_method(self):
+        for prop in ('', 'method = "other";', 'method = "smc", "";', 'method = [73 6d 63];'):
+            with self.subTest(prop=prop), self.assertRaisesRegex(Error, 'PSCI'):
+                self.adt('psci { compatible = "arm,psci-1.0";' + prop + '};')

@@ -362,11 +362,15 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
     if not cpu_nodes:
         raise Error('Hardware DTS requires an enabled boot CPU')
     children.append(node('cpus', children=cpu_nodes))
-    psci = next((entry for entry in root.children if entry.name == 'psci'), None)
-    if len(cpu_nodes) > 1:
-        if psci is None or psci.strings('method') not in (['smc'], ['hvc']):
-            raise Error('Multiple CPUs require a PSCI method')
-        children.append(node('psci', hardware_properties(psci, handles)))
+    # Android can place PSCI under /soc. XNU consumes one canonical /psci node
+    # for CPU startup and system power operations, also on single-CPU payloads.
+    psci_versions = {b'arm,psci-0.2', b'arm,psci-1.0'}
+    psci = [entry for entry in entries
+            if psci_versions.intersection(entry.properties.get('compatible', b'').split(b'\0')) and entry.enabled()]
+    if psci or len(cpu_nodes) > 1:
+        if len(psci) != 1 or psci[0].properties.get('method') not in (b'smc\0', b'hvc\0'):
+            raise Error('Expected one enabled PSCI 0.2+ node with method smc or hvc')
+        children.append(node('psci', hardware_properties(psci[0], handles)))
     hardware = [entry for entry in entries if 'unixnu,adt-name' in entry.properties and entry.enabled()]
     names = [entry.strings('unixnu,adt-name')[0] for entry in hardware]
     if len(set(names)) != len(names):
