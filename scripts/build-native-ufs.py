@@ -7,7 +7,8 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
-from kernel_target import check_object
+import tempfile
+from kernel_target import TRIPLE, check_object
 
 
 def main():
@@ -34,11 +35,14 @@ def main():
     command += ['-DNATIVE_UFS_SM8750=1', '-DUFS_ROOT_PARTITION=\"unixnu\"', '-DNATIVE_UFS_READ_ONLY=1', f'-DNATIVE_UFS_LOG_WRITES={log_writes}',
                 '-Wno-unused-function']
     if args.root_windows:
+        progress = os.environ.get('XNU_BOOT_PROGRESS', '0')
+        if progress not in ('0', '1'):
+            parser.error('XNU_BOOT_PROGRESS must be 0 or 1')
         command += ['-I', str(root / 'build/storage-abi/include'),
                     '-I', str(root / 'kits/PaganiVerifiedRoot/include'), '-I', str(root / 'kits'),
                     '-I', str(root / 'drivers/NativeVirtioBlock'),
                     '-DNATIVE_VERIFIED_BLOCK=1', '-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1',
-                    '-mgeneral-regs-only']
+                    f'-DXNU_BOOT_PROGRESS={progress}', '-mgeneral-regs-only']
     else:
         command += ['-DNATIVE_UFS_PROBE_ONLY=1']
     subprocess.run(command, cwd=record['directory'], check=True)
@@ -63,9 +67,23 @@ def main():
             'compiled_object_sha256': hashlib.sha256(obj.read_bytes()).hexdigest(),
             'bindings': {name: bindings[name] for name in imports if 'IOBlockStorageDevice' in name},
         }, indent=2) + '\n')
+    objects = [obj]
+    if args.root_windows and args.component == 'NativeUfs' and TRIPLE == 'arm64e-apple-ios18.0':
+        # Darwin 23 supplies these objects in its separate verified-root probe archive.
+        kit = root / 'kits/PaganiVerifiedRoot'
+        recipe = root / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/bsd_init.o.json'
+        c_record = json.loads(recipe.read_text().strip().rstrip(','))
+        for source in (kit / 'src/verified_root.c', kit / 'adapters/xnu_crypto.c'):
+            verifier = output / (source.stem + '.o')
+            command = compile_command(c_record, source, verifier)
+            subprocess.run([*command, '-I', kit / 'include', '-mgeneral-regs-only'], cwd=c_record['directory'], check=True)
+            check_object(verifier.read_bytes(), source.name)
+            objects.append(verifier)
     archive = output / ('lib' + args.component + '.a')
-    archive.unlink(missing_ok=True)
-    subprocess.run(['xcrun', 'ar', 'rcs', archive, obj], check=True)
+    with tempfile.TemporaryDirectory(dir=output) as work:
+        candidate = Path(work) / archive.name
+        subprocess.run(['xcrun', 'ar', 'rcs', candidate, *objects], check=True)
+        candidate.replace(archive)
     print(archive)
 
 
