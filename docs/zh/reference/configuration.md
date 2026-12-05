@@ -174,6 +174,7 @@ kernel_args = ["-v", "serial=3", "debug=0x14e"]
 | `chip_id` | 字符串 | ADT 芯片 ID |
 | `owned_memory_size` | 字符串 | 连续窗口请求 |
 | `dram_from_loader` | 布尔值 | 在格式 2 的 ADT 中将 `/chosen/dram-base` 和 `dram-size` 预留为零，由支持回填的加载器写入实际分配的内存窗口。默认使用硬件 DTS 中的范围。 |
+| `loader_random_seed_bytes` | 整数 | 在 `/chosen/darwinboot-random-seed` 中预留 64 至 256 字节。Pagani DarwinBoot 在每次引导时通过 EFI_RNG_PROTOCOL 填充，再以 `random-seed` 交给 XNU。Darwin 24 使用 64 字节。省略时由打包程序生成 256 字节的种子。 |
 | `root_match_volume_uuid` | 字符串 | 根卷 UUID |
 | `cpu_regs` | 字符串 | CPU MPIDR 值，逗号分隔 |
 | `psci_method` | 字符串 | `smc` 或 `hvc` |

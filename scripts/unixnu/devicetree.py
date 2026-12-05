@@ -309,7 +309,14 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
     if options.get('dram_from_loader', False):
         dram_base, dram_size = 0, 0
     # xnu-12377 takes 4 x 64 seed bytes on ARM and panics with fewer; older kernels read the first 64.
-    chosen = [('random-seed', os.urandom(256)), ('dram-base', struct.pack('<Q', dram_base)),
+    if 'loader_random_seed_bytes' in options:
+        length = options['loader_random_seed_bytes']
+        if type(length) is not int or not 64 <= length <= 256:
+            raise Error('payload.adt.loader_random_seed_bytes must be an integer from 64 to 256')
+        seed_property = ('darwinboot-random-seed', bytes(length))
+    else:
+        seed_property = ('random-seed', os.urandom(256))
+    chosen = [seed_property, ('dram-base', struct.pack('<Q', dram_base)),
               ('dram-size', struct.pack('<Q', dram_size)), *empty_nvram_proxy()]
     if unique_chip_id:
         seed = int(str(unique_chip_id), 16)
@@ -335,7 +342,10 @@ def generate(dtb, config, *, unique_chip_id=None, data=False, trust=False, addon
             if not re.fullmatch(r'[A-Za-z0-9_.\-]{1,63},[0-9a-fA-F]{1,16},(?:[0-9a-fA-F]{2}){1,16},(?:[0-9a-fA-F]{2}){1,16}', value) or len(value) >= 160:
                 raise Error(f'Malformed text fixup: {value}')
         chosen.append(('text-fixups', b''.join(value.encode() + b'\0' for value in payload['text_fixups'])))
-    chosen += typed_properties(platform.get('chosen', {}))
+    extra_chosen = typed_properties(platform.get('chosen', {}))
+    if any(key in ('random-seed', 'darwinboot-random-seed') for key, _ in extra_chosen):
+        raise Error('The ADT generator owns the chosen random seed')
+    chosen += extra_chosen
     mappings = [('PackedRAMDisk' if options.get('packed_data_ramdisk') else 'RAMDisk', bytes(16))] if data else []
     mappings += [('TrustCache', bytes(16))] if trust else []
     mappings += [('GpuAddon', bytes(16))] if addon else []

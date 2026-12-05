@@ -175,6 +175,7 @@ Types are `s` for string, `x` for hex cells, `i` for decimal cells, `u` for unsi
 | `chip_id` | string | Chip ID for the ADT |
 | `owned_memory_size` | string | Contiguous window request |
 | `dram_from_loader` | boolean | In a format-2 ADT, reserve zeroed `/chosen/dram-base` and `dram-size` for a loader that fills in its allocated RAM window. Defaults to the range from the hardware DTS. |
+| `loader_random_seed_bytes` | integer | Reserve 64 to 256 bytes in `/chosen/darwinboot-random-seed`. Pagani DarwinBoot fills the reservation through EFI_RNG_PROTOCOL on each boot and publishes it as `random-seed`. Use 64 for Darwin 24. When omitted, the packager emits its usual 256-byte seed. |
 | `root_match_volume_uuid` | string | Root volume UUID |
 | `cpu_regs` | string | CPU MPIDR values, comma separated |
 | `psci_method` | string | `smc` or `hvc` |

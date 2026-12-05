@@ -1,5 +1,6 @@
 """PSCI handoff from the firmware FDT to XNU's canonical ADT node."""
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -8,8 +9,8 @@ from . import devicetree
 from .util import Error
 
 
-class PsciHandoff(unittest.TestCase):
-    def adt(self, firmware, cpus=2):
+class AdtHandoff(unittest.TestCase):
+    def adt(self, firmware, cpus=2, config=None):
         entries = ''.join(f'cpu@{i} {{ compatible = "arm,cpu"; reg = <{i}>; }};' for i in range(cpus))
         source = f'''/dts-v1/;
         / {{
@@ -22,7 +23,20 @@ class PsciHandoff(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dtb = Path(directory) / 'test.dtb'
             subprocess.run(['dtc', '-q', '-O', 'dtb', '-o', dtb, '-'], input=source, text=True, check=True)
-            return devicetree.generate(dtb, {})
+            return devicetree.generate(dtb, config or {})
+
+    def test_loader_seed_reservation(self):
+        psci = 'psci { compatible = "arm,psci-1.0"; method = "smc"; };'
+        for size in (64, 256):
+            config = {'payload': {'adt': {'loader_random_seed_bytes': size}}}
+            expected = struct.pack('<32sI', b'darwinboot-random-seed', size) + bytes(size)
+            self.assertIn(expected, self.adt(psci, config=config))
+        for size in (True, '64', 0, 63, 257):
+            with self.subTest(size=size), self.assertRaisesRegex(Error, 'loader_random_seed_bytes'):
+                self.adt(psci, config={'payload': {'adt': {'loader_random_seed_bytes': size}}})
+        for key in ('random-seed', 'darwinboot-random-seed'):
+            with self.subTest(key=key), self.assertRaisesRegex(Error, 'random seed'):
+                self.adt(psci, config={'adt': {'chosen': {'bytes': {key: '00'}}}})
 
     def test_both_conduits_on_one_or_more_cpus(self):
         for method in ('smc', 'hvc'):
