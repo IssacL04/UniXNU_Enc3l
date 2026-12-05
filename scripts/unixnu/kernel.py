@@ -64,7 +64,10 @@ def version_env(modules, ctx=None):
             env['UNIXNU_ROOT_OS_UUID'] = root['os_volume_uuid']
         if root.get('systemos_volume_uuid'):
             env['UNIXNU_ROOT_SYSTEMOS_UUID'] = root['systemos_volume_uuid']
-        env['UNIXNU_IPSW_BUILD'] = ctx.board.get('ipsw', {}).get('build', '')
+        donor = ctx.board.get('ipsw', {})
+        env['UNIXNU_IPSW_BUILD'] = donor.get('build', '')
+        if donor.get('boot_logo'):
+            env['UNIXNU_BOOT_LOGO'] = str(ctx.out_root / 'ipsw' / donor['build'] / donor['boot_logo'])
         env['UNIXNU_XNU_ARCH'] = load_toml(ctx.profile_roots['arch'] / 'profile.toml').get('arch', {}).get('name', 'arm64')
     return env
 

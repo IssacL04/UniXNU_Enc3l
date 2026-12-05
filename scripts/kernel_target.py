@@ -17,16 +17,38 @@ if ARCH not in _SUBTYPES:
 SUBTYPE = _SUBTYPES[ARCH]
 
 
-def check_object(data, what):
-    """Refuse a relocatable object whose architecture or deployment differs from the kernel target."""
-    magic, cpu, subtype, kind, count = struct.unpack_from('<5I', data)
-    if (magic, cpu, subtype & 0xff, kind) != (0xfeedfacf, 0x100000c, SUBTYPE, 1):
-        raise SystemExit(f'{what}: not an {ARCH} object')
+def validate_object(data):
+    """Validate the Mach-O ABI and deployment of an object to be linked into XNU."""
+    if len(data) < 32:
+        raise ValueError('truncated Mach-O header')
+    magic, cpu, subtype, kind, count, size = struct.unpack_from('<6I', data)
+    if (magic, cpu, subtype & 0x00ffffff, kind) != (0xfeedfacf, 0x100000c, SUBTYPE, 1):
+        raise ValueError(f'not an {ARCH} object')
+    if ARCH == 'arm64e' and _major == '18' and subtype != 0xc0000002:
+        raise ValueError(f'arm64e subtype {subtype:#010x}, expected kernel ABI version 0 (0xc0000002)')
     offset, deployment = 32, None
+    end = offset + size
+    if end > len(data):
+        raise ValueError('truncated Mach-O load commands')
     for _ in range(count):
+        if offset + 8 > end:
+            raise ValueError('truncated Mach-O load command header')
         command, length = struct.unpack_from('<II', data, offset)
+        if length < 8 or length % 8 or offset + length > end:
+            raise ValueError('invalid Mach-O load command size')
         if command == 0x32:
+            if length < 24:
+                raise ValueError('truncated LC_BUILD_VERSION')
             deployment = struct.unpack_from('<II', data, offset + 8)
         offset += length
+    if offset != end:
+        raise ValueError('Mach-O load command size mismatch')
     if deployment != DEPLOYMENT:
-        raise SystemExit(f'{what}: deployment {deployment}, expected {DEPLOYMENT}')
+        raise ValueError(f'deployment {deployment}, expected {DEPLOYMENT}')
+
+
+def check_object(data, what):
+    try:
+        validate_object(data)
+    except ValueError as error:
+        raise SystemExit(f'{what}: {error}') from error

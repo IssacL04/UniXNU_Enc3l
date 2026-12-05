@@ -5,8 +5,9 @@ import os
 from pathlib import Path
 import runpy
 import re
-import struct
 import subprocess
+
+from kernel_target import TRIPLE, check_object
 
 
 def main():
@@ -19,8 +20,12 @@ def main():
     record = json.loads(recipe.read_text().strip().rstrip(','))
     output = root / 'build/boot-progress'
     output.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['python3', root / 'scripts/prepare-boot-logo.py',
-                    root / '../../../../ipsw/21H461/applelogo@2732~ipad.im4p', output / 'BootLogo.h'], check=True)
+    logo = os.environ.get('UNIXNU_BOOT_LOGO')
+    if not logo:
+        if os.environ.get('UNIXNU_IPSW_BUILD', '21H461') != '21H461':
+            raise SystemExit('Set [ipsw] boot_logo to the AppleLogo filename of the selected donor')
+        logo = root / '../../../../ipsw/21H461/applelogo@2732~ipad.im4p'
+    subprocess.run(['python3', root / 'scripts/prepare-boot-logo.py', logo, output / 'BootLogo.h'], check=True)
     source = root / 'drivers/BootProgress'
     # BootProgress.c, plus RamoopsLog.c (the persistent ramoops log and the timed warm reset: pagani-ramoops,
     # pagani-reset-after, pagani-panic-reset), GunyahWdog.c (pagani-wdog: the hypervisor watchdog that resets a hung
@@ -54,10 +59,9 @@ def main():
         subprocess.run(command, cwd=record['directory'], check=True)
         objects.append(obj)
     entry = output / 'Entry.o'
-    subprocess.run(['xcrun', 'clang', '-target', 'arm64-apple-ios17.0', '-c', source / 'Entry.S', '-o', entry], check=True)
+    subprocess.run(['xcrun', 'clang', '-target', TRIPLE, '-mkernel', '-c', source / 'Entry.S', '-o', entry], check=True)
     for path in (*objects, entry):
-        if struct.unpack('<4I', path.read_bytes()[:16]) != (0xfeedfacf, 0x100000c, 0, 1):
-            raise SystemExit(f'{path}: expected ordinary ARM64 Mach-O object')
+        check_object(path.read_bytes(), str(path))
     for obj in objects:
         undefined = subprocess.check_output(['xcrun', 'nm', '-u', obj], text=True)
         if any(name in undefined for name in ('_memset', '_memcpy', '_bzero', 'stack_chk', 'chkstk')):

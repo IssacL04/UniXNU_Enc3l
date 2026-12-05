@@ -106,4 +106,4 @@ archive = OUT / 'libpthread_kernel.a'
 archive.unlink(missing_ok=True)
 compile_one(ROOT / '.cache/xnu-work/bsd/kern/source_pthread_bootstrap.c', OUT / 'source_pthread_bootstrap.o')
 subprocess.run(['xcrun', 'ar', 'rcs', archive, *objects, OUT / 'source_pthread_bootstrap.o'], check=True)
-print('Matching libpthread: 3 real C sources + bootstrap, ARM64/iOS 17 audit, no unavailable kernel names')
+print(f'Matching libpthread: 3 real C sources + bootstrap, {TRIPLE} audit, no unavailable kernel names')
