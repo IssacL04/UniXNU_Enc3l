@@ -216,6 +216,7 @@ def build(ctx, modules):
     env['JOBS'] = str(ctx.jobs)
     object_dir = ctx.tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
     record = object_dir / 'osfmk/DEVELOPMENT/startup.o.json'
+    pan_mode = object_dir / '.native-pan-mode'
     source_stamp = ctx.work / 'xnu-inputs.json'
     needs_symbols = env.get('XNU_BUILD_ARCHIVES') == '1' and (
         env.get('XNU_SOURCE_CORECRYPTO14') == '1' or env.get('XNU_SOURCE_PTHREAD') == '1')
@@ -223,6 +224,10 @@ def build(ctx, modules):
 
     def bootstrap_ready():
         if not record.is_file() or (source_stamp.is_file() and record.stat().st_mtime_ns < source_stamp.stat().st_mtime_ns):
+            return False
+        # Component archives reuse these records before the final kernel pass.
+        if (not pan_mode.is_file() or pan_mode.read_text().strip() != (env.get('XNU_NATIVE_PAN') or '0')
+                or record.stat().st_mtime_ns < pan_mode.stat().st_mtime_ns):
             return False
         return not needs_symbols or checkpoint.is_file() or (object_dir / 'link.filelist').is_file()
 
