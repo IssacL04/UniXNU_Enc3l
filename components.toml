@@ -824,10 +824,10 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "65672485e952f7d6d2cec9197764b376aafcc735"
+revision = "afa7ded9279db0c17a3f3b7f9b0c5ffe691a8029"
 dependencies = ["QcomGeniSpi", "Sm8750Platform", "PaganiArmDTPlatform"]
-source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h", "S3910Geni.c", "S3910Geni.h", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
-runtime_identifiers = ["PaganiButtons", "PaganiTouch"]
+source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h", "PaganiGeniTouchController.cpp", "TouchDma.h", "TouchBoard.h", "TouchDmaCache.h", "TouchGeniIdle.h", "Drv2Lock.h", "S3910Geni.c", "S3910Geni.h", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
+runtime_identifiers = ["PaganiButtons", "PaganiTouch", "PaganiGeniTouchController"]
 build_stage = "kernel"
 build = ["check-ios18-hid.py", "--kernelcache", "{kernelcache}"]
 outputs = ["build/pagani-input/libPaganiButtons.a", "build/pagani-input/libPaganiTouch.a"]

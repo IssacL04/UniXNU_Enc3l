@@ -237,6 +237,16 @@ def hardware_properties(entry, handles, base=0):
             if index != len(cells) or not cells:
                 raise Error(f'{entry.name}: invalid {key} arguments')
             properties.append((key, struct.pack(f'<{len(cells)}I', *cells)))
+        elif key == 'qcom,iommu-geometry':
+            addr_cells = cell_count(entry.parent, '#address-cells', 2)
+            size_cells = cell_count(entry.parent, '#size-cells', 1)
+            cells = entry.cells(key)
+            if addr_cells not in (1, 2) or size_cells not in (1, 2) or len(cells) != addr_cells + size_cells:
+                raise Error(f'{entry.name}: expected one IOVA base and size')
+            start, size = number(cells[:addr_cells]), number(cells[addr_cells:])
+            if not size or start + size > 1 << 64:
+                raise Error(f'{entry.name}: invalid IOVA aperture')
+            properties.append((key, struct.pack('<QQ', start, size)))
         elif key == 'interrupts':
             provider = entry
             while provider and 'interrupt-parent' not in provider.properties:

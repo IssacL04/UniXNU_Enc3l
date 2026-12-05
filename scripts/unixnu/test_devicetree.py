@@ -25,6 +25,16 @@ class AdtHandoff(unittest.TestCase):
             subprocess.run(['dtc', '-q', '-O', 'dtb', '-o', dtb, '-'], input=source, text=True, check=True)
             return devicetree.generate(dtb, config or {})
 
+    def test_iommu_aperture_uses_parent_cell_widths(self):
+        def domain(geometry):
+            return ('psci { compatible = "arm,psci-1.0"; method = "smc"; }; '
+                    'dma-domain { unixnu,adt-name = "dma"; qcom,iommu-geometry = <' + geometry + '>; };')
+        tag = b'qcom,iommu-geometry'.ljust(32, b'\0') + struct.pack('<IQQ', 16, 0x40000000, 0x10000000)
+        self.assertIn(tag, self.adt(domain('0x40000000 0x10000000')))
+        for invalid in ('0x40000000', '0x40000000 0'):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(Error, 'IOVA'):
+                self.adt(domain(invalid))
+
     def test_loader_seed_reservation(self):
         psci = 'psci { compatible = "arm,psci-1.0"; method = "smc"; };'
         for size in (64, 256):
