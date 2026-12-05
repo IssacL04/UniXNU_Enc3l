@@ -1,0 +1,356 @@
+Adapt the UniXNU XNU allocation type traits to swiftlang/llvm-project
+878d4f709678645f0e3b0f71615bc0fbbe03aa60. Apply the two new AST
+files from llvm-xnu-builtin-type.patch before applying this patch.
+The LLVM changes address host compiler and glibc compatibility.
+
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -4692,3 +4692,29 @@
+   let Documentation = [ClspvLibclcBuiltinDoc];
+   let SimpleHandler = 1;
+ }
++
++def XnuUsageSemantics : InheritableAttr {
++  let Spellings = [Clang<"xnu_usage_semantics">];
++  let Args = [StringArgument<"Kind0">, StringArgument<"Kind1", 1>];
++  let Documentation = [Undocumented];
++  let AdditionalMembers = [{
++    /// The KT_GRANULE_* encoding (see clang/AST/XnuTypeSignature.h) that this
++    /// annotation forces for the annotated typedef or field.
++    unsigned getGranuleKind() const {
++      bool IsPointer = false, IsData = false;
++      for (llvm::StringRef S : {getKind0(), getKind1()}) {
++        if (S == "pointer")
++          IsPointer = true;
++        else if (S == "data")
++          IsData = true;
++      }
++      if (IsPointer && IsData)
++        return 4; // KT_GRANULE_DUAL
++      if (IsPointer)
++        return 1; // KT_GRANULE_POINTER
++      if (IsData)
++        return 2; // KT_GRANULE_DATA
++      return 0;   // KT_GRANULE_PADDING
++    }
++  }];
++}
+diff --git a/clang/include/clang/Basic/DiagnosticSemaKinds.td b/clang/include/clang/Basic/DiagnosticSemaKinds.td
+--- a/clang/include/clang/Basic/DiagnosticSemaKinds.td
++++ b/clang/include/clang/Basic/DiagnosticSemaKinds.td
+@@ -9334,6 +9334,19 @@
+   InGroup<UnusedComparison>;
+ def note_inequality_comparison_to_or_assign : Note<
+   "use '|=' to turn this inequality comparison into an or-assignment">;
++
++// XNU kalloc type signature traits (__builtin_xnu_type_signature and friends).
++def err_xnu_type_trait_variable_array : Error<
++  "invalid application of __builtin_xnu_type_%select{signature|summary}0 to "
++  "variable array type %1">;
++def err_xnu_usage_semantics_subject : Error<
++  "%0 attribute can only be applied to a typedef or a field declaration">;
++def err_xnu_usage_semantics_record : Error<
++  "%0 attribute can only be applied to non-record types">;
++def err_xnu_usage_semantics_invalid_kind : Error<
++  "invalid type signature semantic kind %0">;
++def err_xnu_usage_semantics_repeated_kind : Error<
++  "semantics kind '%0' repeated more than once">;
+ 
+ def err_incomplete_type_used_in_type_trait_expr : Error<
+   "incomplete type %0 used in type trait expression">;
+diff --git a/clang/include/clang/Basic/TokenKinds.def b/clang/include/clang/Basic/TokenKinds.def
+--- a/clang/include/clang/Basic/TokenKinds.def
++++ b/clang/include/clang/Basic/TokenKinds.def
+@@ -578,6 +578,9 @@
+ TYPE_TRAIT_1(__is_unsigned, IsUnsigned, KEYCXX)
+ 
+ // Embarcadero Binary Type Traits
++TYPE_TRAIT_1(__builtin_xnu_type_signature, XnuTypeSignature, KEYALL)
++TYPE_TRAIT_1(__builtin_xnu_type_summary, XnuTypeSummary, KEYALL)
++TYPE_TRAIT_2(__builtin_xnu_types_compatible, XnuTypesCompatible, KEYALL)
+ TYPE_TRAIT_2(__is_same, IsSame, KEYCXX)
+ TYPE_TRAIT_2(__is_convertible, IsConvertible, KEYCXX)
+ TYPE_TRAIT_2(__is_nothrow_convertible, IsNothrowConvertible, KEYCXX)
+diff --git a/clang/lib/AST/CMakeLists.txt b/clang/lib/AST/CMakeLists.txt
+--- a/clang/lib/AST/CMakeLists.txt
++++ b/clang/lib/AST/CMakeLists.txt
+@@ -127,6 +127,7 @@
+   TypePrinter.cpp
+   VTableBuilder.cpp
+   VTTBuilder.cpp
++  XnuTypeSignature.cpp
+ 
+   LINK_LIBS
+   clangBasic
+diff --git a/clang/lib/AST/XnuTypeSignature.cpp b/clang/lib/AST/XnuTypeSignature.cpp
+--- a/clang/lib/AST/XnuTypeSignature.cpp
++++ b/clang/lib/AST/XnuTypeSignature.cpp
+@@ -167,7 +167,7 @@
+       if (FD->isBitField()) {
+         if (K == NoKind)
+           K = classify(FD->getType());
+-        mark(Off, FD->getBitWidthValue(), K);
++        mark(Off, FD->getBitWidthValue(Ctx), K);
+         continue;
+       }
+ 
+diff --git a/clang/lib/Parse/ParseExprCXX.cpp b/clang/lib/Parse/ParseExprCXX.cpp
+--- a/clang/lib/Parse/ParseExprCXX.cpp
++++ b/clang/lib/Parse/ParseExprCXX.cpp
+@@ -3966,6 +3966,12 @@
+ 
+     // Add this type to the list of arguments.
+     Args.push_back(Ty.get());
++
++    // The unary XNU type traits reject a second argument while parsing, the
++    // way sizeof does, rather than with an arity diagnostic.
++    TypeTrait Trait = TypeTraitFromTokKind(Kind);
++    if (Trait == UTT_XnuTypeSignature || Trait == UTT_XnuTypeSummary)
++      break;
+   } while (TryConsumeToken(tok::comma));
+ 
+   if (Parens.consumeClose())
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -6422,6 +6422,60 @@
+   return false;
+ }
+ 
++static void handleXnuUsageSemanticsAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
++  // The annotation describes the granule class of a scalar leaf type, so it is
++  // only meaningful on a typedef or on a field, and never on a record type.
++  if (isa<TagDecl>(D)) {
++    S.Diag(AL.getLoc(), diag::err_xnu_usage_semantics_record) << AL;
++    return;
++  }
++
++  QualType T;
++  if (const auto *TD = dyn_cast<TypedefNameDecl>(D))
++    T = TD->getUnderlyingType();
++  else if (const auto *FD = dyn_cast<FieldDecl>(D))
++    T = FD->getType();
++  else {
++    S.Diag(AL.getLoc(), diag::err_xnu_usage_semantics_subject) << AL;
++    return;
++  }
++
++  QualType Elem = T;
++  while (const ArrayType *AT = S.Context.getAsArrayType(Elem))
++    Elem = AT->getElementType();
++  if (Elem->isRecordType()) {
++    S.Diag(AL.getLoc(), diag::err_xnu_usage_semantics_record) << AL;
++    return;
++  }
++
++  StringRef Kinds[2];
++  bool SeenPointer = false, SeenData = false;
++  for (unsigned I = 0, N = std::min(AL.getNumArgs(), 2u); I != N; ++I) {
++    StringRef Kind;
++    if (!S.checkStringLiteralArgumentAttr(AL, I, Kind))
++      return;
++
++    bool *Seen;
++    if (Kind == "pointer")
++      Seen = &SeenPointer;
++    else if (Kind == "data")
++      Seen = &SeenData;
++    else {
++      S.Diag(AL.getLoc(), diag::err_xnu_usage_semantics_invalid_kind) << Kind;
++      return;
++    }
++    if (*Seen) {
++      S.Diag(AL.getLoc(), diag::err_xnu_usage_semantics_repeated_kind) << Kind;
++      return;
++    }
++    *Seen = true;
++    Kinds[I] = Kind;
++  }
++
++  D->addAttr(::new (S.Context)
++                 XnuUsageSemanticsAttr(S.Context, AL, Kinds[0], Kinds[1]));
++}
++
+ /// ProcessDeclAttribute - Apply the specific attribute to the specified decl if
+ /// the attribute applies to decls.  If the attribute is a type attribute, just
+ /// silently ignore it if a GNU attribute.
+@@ -6603,6 +6657,9 @@
+     break;
+   case ParsedAttr::AT_Aligned:
+     handleAlignedAttr(S, D, AL);
++    break;
++  case ParsedAttr::AT_XnuUsageSemantics:
++    handleXnuUsageSemanticsAttr(S, D, AL);
+     break;
+   case ParsedAttr::AT_AlignValue:
+     handleAlignValueAttr(S, D, AL);
+diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
+--- a/clang/lib/Sema/SemaExprCXX.cpp
++++ b/clang/lib/Sema/SemaExprCXX.cpp
+@@ -14,6 +14,7 @@
+ #include "TreeTransform.h"
+ #include "TypeLocBuilder.h"
+ #include "clang/AST/ASTContext.h"
++#include "clang/AST/XnuTypeSignature.h"
+ #include "clang/AST/ASTLambda.h"
+ #include "clang/AST/CXXInheritance.h"
+ #include "clang/AST/CharUnits.h"
+@@ -5559,6 +5560,115 @@
+   }
+ }
+ 
++static bool CheckXnuTypeTraitOperand(Sema &S, TypeTrait Kind,
++                                     SourceLocation KWLoc,
++                                     const TypeSourceInfo *TSI) {
++  QualType T = TSI->getType();
++  // Apple points these diagnostics at the trait keyword, not at the operand.
++  SourceLocation Loc = KWLoc;
++
++  bool IsSummary = Kind == UTT_XnuTypeSummary;
++  StringRef Name = IsSummary ? "__builtin_xnu_type_summary"
++                             : "__builtin_xnu_type_signature";
++
++  if (T->isVariablyModifiedType()) {
++    S.Diag(Loc, diag::err_xnu_type_trait_variable_array) << IsSummary << T;
++    return true;
++  }
++
++  if (S.RequireCompleteType(
++          Loc, T, diag::err_sizeof_alignof_incomplete_or_sizeless_type, Name,
++          /*Sizeless=*/0))
++    return true;
++
++  if (T->isFunctionType()) {
++    S.Diag(Loc, diag::err_sizeof_alignof_function_type) << Name;
++    return true;
++  }
++
++  return false;
++}
++
++static ExprResult BuildXnuUnaryTypeTrait(Sema &S, TypeTrait Kind,
++                                         SourceLocation KWLoc,
++                                         ArrayRef<TypeSourceInfo *> Args,
++                                         SourceLocation RParenLoc) {
++  ASTContext &Ctx = S.Context;
++  QualType T = Args[0]->getType();
++  bool Dependent = T->isDependentType();
++
++  if (!Dependent && CheckXnuTypeTraitOperand(S, Kind, KWLoc, Args[0]))
++    return ExprError();
++
++  if (Kind == UTT_XnuTypeSummary) {
++    if (Dependent)
++      return TypeTraitExpr::Create(Ctx, Ctx.UnsignedLongTy, KWLoc, Kind, Args,
++                                   RParenLoc, false);
++    llvm::APInt Value(Ctx.getIntWidth(Ctx.UnsignedLongTy), getXnuTypeSummary(Ctx, T));
++    return IntegerLiteral::Create(Ctx, Value, Ctx.UnsignedLongTy, KWLoc);
++  }
++
++  QualType StrPtrTy = Ctx.getPointerType(Ctx.CharTy.withConst());
++
++  if (Dependent) {
++    // Defer to instantiation, exactly like the standard type traits: the
++    // TypeTraitExpr is value dependent while its operand is, and
++    // TreeTransform::TransformTypeTraitExpr re-enters BuildTypeTrait with the
++    // substituted type, which then folds to the string literal below.  XNU
++    // needs this: IOOverrideTypedOperators() and the SMR macros apply the
++    // trait to a template parameter inside the constant initialiser of a
++    // kalloc_type view.
++    return TypeTraitExpr::Create(Ctx, StrPtrTy, KWLoc, Kind, Args, RParenLoc,
++                                 false);
++  }
++
++  SmallString<64> Sig;
++  getXnuTypeSignature(Ctx, T, Sig);
++
++  QualType ElemTy = Ctx.CharTy.withConst();
++  llvm::APInt Len(Ctx.getTypeSize(Ctx.getSizeType()), Sig.size() + 1);
++  QualType ArrTy = Ctx.getConstantArrayType(ElemTy, Len, /*SizeExpr=*/nullptr,
++                                            ArraySizeModifier::Normal,
++                                            /*IndexTypeQuals=*/0);
++  StringLiteral *SL = StringLiteral::Create(
++      Ctx, Sig, StringLiteralKind::Ordinary, /*Pascal=*/false, ArrTy, KWLoc);
++  return ImplicitCastExpr::Create(Ctx, StrPtrTy, CK_ArrayToPointerDecay, SL,
++                                  /*BasePath=*/nullptr, VK_PRValue,
++                                  FPOptionsOverride());
++}
++
++/// __builtin_xnu_types_compatible(A, B): true when A and B have the same
++/// granule signature.  void is only compatible with itself, and short circuits
++/// before the completeness check so that the wildcard idiom in XNU's
++/// KALLOC_TYPE_IS_COMPATIBLE_PTR works.
++static bool EvaluateXnuTypesCompatible(Sema &S, const TypeSourceInfo *Lhs,
++                                       const TypeSourceInfo *Rhs,
++                                       SourceLocation KeyLoc) {
++  QualType LhsT = Lhs->getType();
++  QualType RhsT = Rhs->getType();
++
++  if (S.Context.hasSameUnqualifiedType(LhsT, RhsT))
++    return true;
++
++  if (LhsT->isVoidType() || RhsT->isVoidType() || LhsT->isFunctionType() ||
++      RhsT->isFunctionType() || LhsT->isVariablyModifiedType() ||
++      RhsT->isVariablyModifiedType())
++    return false;
++
++  // Apple reports this at the closing parenthesis.
++  if (S.RequireCompleteType(KeyLoc, LhsT,
++                            diag::err_incomplete_type_used_in_type_trait_expr))
++    return false;
++  if (S.RequireCompleteType(KeyLoc, RhsT,
++                            diag::err_incomplete_type_used_in_type_trait_expr))
++    return false;
++
++  SmallString<64> LhsSig, RhsSig;
++  getXnuTypeSignature(S.Context, LhsT, LhsSig);
++  getXnuTypeSignature(S.Context, RhsT, RhsSig);
++  return LhsSig == RhsSig;
++}
++
+ static bool EvaluateBinaryTypeTrait(Sema &Self, TypeTrait BTT, const TypeSourceInfo *Lhs,
+                                     const TypeSourceInfo *Rhs, SourceLocation KeyLoc);
+ 
+@@ -5845,6 +5955,9 @@
+   if (!CheckTypeTraitArity(getTypeTraitArity(Kind), KWLoc, Args.size()))
+     return ExprError();
+ 
++  if (Kind == UTT_XnuTypeSignature || Kind == UTT_XnuTypeSummary)
++    return BuildXnuUnaryTypeTrait(*this, Kind, KWLoc, Args, RParenLoc);
++
+   if (Kind <= UTT_Last && !CheckUnaryTypeTraitTypeCompleteness(
+                                *this, Kind, KWLoc, Args[0]->getType()))
+     return ExprError();
+@@ -5949,6 +6062,8 @@
+     return cast<CXXRecordDecl>(rhsRecord->getDecl())
+       ->isDerivedFrom(cast<CXXRecordDecl>(lhsRecord->getDecl()));
+   }
++  case BTT_XnuTypesCompatible:
++    return EvaluateXnuTypesCompatible(Self, Lhs, Rhs, KeyLoc);
+   case BTT_IsSame:
+     return Self.Context.hasSameType(LhsT, RhsT);
+   case BTT_TypeCompatible: {
+diff --git a/llvm/include/llvm/ADT/SmallVector.h b/llvm/include/llvm/ADT/SmallVector.h
+--- a/llvm/include/llvm/ADT/SmallVector.h
++++ b/llvm/include/llvm/ADT/SmallVector.h
+@@ -16,6 +16,7 @@
+ 
+ #include "llvm/Support/Compiler.h"
+ #include "llvm/Support/type_traits.h"
++#include <cstdint>
+ #include <algorithm>
+ #include <cassert>
+ #include <cstddef>
+diff --git a/llvm/lib/Analysis/ConstantFolding.cpp b/llvm/lib/Analysis/ConstantFolding.cpp
+--- a/llvm/lib/Analysis/ConstantFolding.cpp
++++ b/llvm/lib/Analysis/ConstantFolding.cpp
+@@ -1784,7 +1784,7 @@
+ }
+ 
+ #if defined(HAS_IEE754_FLOAT128) && defined(HAS_LOGF128)
+-Constant *ConstantFoldFP128(long double (*NativeFP)(long double),
++Constant *ConstantFoldFP128(float128 (*NativeFP)(float128),
+                             const APFloat &V, Type *Ty) {
+   llvm_fenv_clearexcept();
+   float128 Result = NativeFP(V.convertToQuad());

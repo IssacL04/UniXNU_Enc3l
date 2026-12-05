@@ -175,6 +175,8 @@ sudo scripts/linux/setup-toolchain.py
 ./unixnu build kernel
 ```
 
+The arm64e iOS 18 kernel also needs Clang with authenticated null pointers and XNU allocation type traits. Run `sudo scripts/linux/setup-toolchain.py --arm64e-ios18` to install it alongside the default compiler. For a user-owned installation, pass a writable prefix and set `UNIXNU_IOS18_CLANG` to its `llvm-arm64e-ios18/bin/clang`.
+
 The driver selects the Linux path from the host. It sets the toolchain environment, and `build-xnu-4k-baseline.sh` runs `scripts/linux/prepare-xnu.py`:
 
 - `source`, after the xnu patches: rewrites the few xnu sources that assume Apple's clang or BSD tools (the SHA and AES assembler macros, the syscall table generator under mawk, `kextsymboltool` writing to `/dev/null`) and installs a `TargetConditionals.h` into the fakeroot.

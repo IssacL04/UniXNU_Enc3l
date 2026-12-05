@@ -87,14 +87,20 @@ def linux_env(ctx):
     """
     toolchain = Path(os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux'))
     clt, xctoolchain = toolchain / 'CommandLineTools/usr', toolchain / 'XcodeDefault.xctoolchain/usr'
-    for path in (toolchain / 'llvm/bin/clang', clt / 'bin/ld', clt / 'bin/xnu-host-cc', clt / 'libexec/migcom',
+    profile = ctx.board.get('os', {})
+    arch = profile.get('arch', 'arm64')
+    version = profile.get('ios_version', '17.0')
+    clang = toolchain / 'llvm/bin/clang'
+    if arch == 'arm64e' and version.split('.')[0] == '18':
+        clang = Path(os.environ.get('UNIXNU_IOS18_CLANG', toolchain / 'llvm-arm64e-ios18/bin/clang')).resolve()
+        if not clang.is_file():
+            raise Error(f'{clang} missing; run scripts/linux/setup-toolchain.py --arm64e-ios18 {toolchain} '
+                        'or set UNIXNU_IOS18_CLANG to a compatible compiler')
+    for path in (clang, clt / 'bin/ld', clt / 'bin/xnu-host-cc', clt / 'libexec/migcom',
                  xctoolchain / 'bin/iig', Path('/usr/bin/xcrun'), toolchain / 'bin/lzfse'):
         if not path.exists():
             raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
     fakeroot = ctx.tree / '.cache/fakeroot'
-    profile = ctx.board.get('os', {})
-    arch = profile.get('arch', 'arm64')
-    version = profile.get('ios_version', '17.0')
     flags = ['-mllvm', '-disable-atexit-based-global-dtor-lowering']
     if arch == 'arm64e':
         flags.append('-fptrauth-function-pointer-type-discrimination')
@@ -104,7 +110,7 @@ def linux_env(ctx):
             'XNU_TOOLCHAIN_BIN': f'{clt / "bin"} {xctoolchain / "bin"}',
             'UNIXNU_SDKROOT': str(fakeroot), 'UNIXNU_SDK_VERSION': version,
             'UNIXNU_PLATFORM_PATH': str(fakeroot / 'Platforms/iPhoneOS.platform'),
-            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': f'{arch}-apple-ios{version}',
+            'CROSS_CLANG': str(clang), 'DARWIN_TRIPLE': f'{arch}-apple-ios{version}',
             'CROSS_EXTRA_FLAGS': ' '.join(flags),
             'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
 
@@ -199,8 +205,19 @@ def build(ctx, modules):
         generated.mkdir(parents=True, exist_ok=True)
         env['UNIXNU_GENERATED_DIR'] = str(generated)
     env['JOBS'] = str(ctx.jobs)
-    record = ctx.tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/startup.o.json'
-    if not record.is_file():
+    object_dir = ctx.tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
+    record = object_dir / 'osfmk/DEVELOPMENT/startup.o.json'
+    source_stamp = ctx.work / 'xnu-inputs.json'
+    needs_symbols = env.get('XNU_BUILD_ARCHIVES') == '1' and (
+        env.get('XNU_SOURCE_CORECRYPTO14') == '1' or env.get('XNU_SOURCE_PTHREAD') == '1')
+    checkpoint = ctx.tree / 'build/xnu/checkpoints/native-4k-user-abi/kernel.macho'
+
+    def bootstrap_ready():
+        if not record.is_file() or (source_stamp.is_file() and record.stat().st_mtime_ns < source_stamp.stat().st_mtime_ns):
+            return False
+        return not needs_symbols or checkpoint.is_file() or (object_dir / 'link.filelist').is_file()
+
+    if not bootstrap_ready():
         # The archive builders and the boot progress layer read compile records of the XNU build, which only an earlier
         # pass leaves behind. A first build from scratch therefore runs one pass without them; XNU_BOOTSTRAP makes it
         # skip the archive checks and link without the archives, so it stops at the link and only the records are
@@ -210,7 +227,7 @@ def build(ctx, modules):
         try:
             run(['bash', script], cwd=ctx.tree, env=subprocess_env, log_file=ctx.logs / 'kernel-bootstrap.log')
         except Error:
-            if not record.is_file():
+            if not bootstrap_ready():
                 raise
     # Revalidate the selected source and regenerate headers on every archive build.
     # A pre-existing directory can belong to a different OS profile/revision.

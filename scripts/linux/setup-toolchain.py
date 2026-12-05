@@ -25,6 +25,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 LLVM_COMMIT = '58c46bae21181fb4240cf964461bea738d96d50e'
+SWIFT_ARM64E_COMMIT = '878d4f709678645f0e3b0f71615bc0fbbe03aa60'
 CCTOOLS_PORT_REF = '1030.6.3-ld64-956.6'
 LIBDISPATCH_REF = 'swift-6.4.0-RELEASE'
 BOOTSTRAP_CMDS_TAG = 'bootstrap_cmds-138'
@@ -210,24 +211,42 @@ def host_tools(llvm_config=None):
                               dispatch_cflags=warning if supports_warning else '')
 
 
-def llvm(prefix, work, jobs, host):
-    """clang with llvm-xnu-builtin-type.patch, for AArch64 only."""
-    clang = prefix / 'llvm/bin/clang'
+def llvm(prefix, work, jobs, host, ios18=False):
+    """Build the AArch64 cross compiler with XNU's allocation type traits."""
+    install = prefix / ('llvm-arm64e-ios18' if ios18 else 'llvm')
+    clang = install / 'bin/clang'
     if not clang.exists():
         src = work / 'llvm-project'
-        git_checkout(src, 'https://github.com/llvm/llvm-project', LLVM_COMMIT)
-        run(['git', '-C', src, 'apply', HERE / 'llvm-xnu-builtin-type.patch'])
+        if ios18:
+            git_checkout(src, 'https://github.com/swiftlang/llvm-project', SWIFT_ARM64E_COMMIT)
+            run(['git', '-C', src, 'apply', '--include=clang/include/clang/AST/XnuTypeSignature.h',
+                 '--include=clang/lib/AST/XnuTypeSignature.cpp', HERE / 'llvm-xnu-builtin-type.patch'])
+            run(['git', '-C', src, 'apply', HERE / 'swift-arm64e-xnu.patch'])
+        else:
+            git_checkout(src, 'https://github.com/llvm/llvm-project', LLVM_COMMIT)
+            run(['git', '-C', src, 'apply', HERE / 'llvm-xnu-builtin-type.patch'])
         run(['cmake', '-G', 'Ninja', '-S', src / 'llvm', '-B', src / 'build',
              '-DLLVM_ENABLE_PROJECTS=clang', '-DLLVM_TARGETS_TO_BUILD=AArch64',
              '-DCMAKE_BUILD_TYPE=Release', '-DLLVM_ENABLE_ASSERTIONS=ON',
              '-DLLVM_INCLUDE_TESTS=OFF', '-DLLVM_INCLUDE_EXAMPLES=OFF', '-DLLVM_INCLUDE_BENCHMARKS=OFF',
              '-DCLANG_ENABLE_STATIC_ANALYZER=OFF', '-DCLANG_ENABLE_ARCMT=OFF', '-DLLVM_PARALLEL_LINK_JOBS=1',
              f'-DCMAKE_C_COMPILER={host.cc}', f'-DCMAKE_CXX_COMPILER={host.cxx}',
-             f'-DCMAKE_INSTALL_PREFIX={prefix / "llvm"}'])
+             f'-DCMAKE_INSTALL_PREFIX={install}'])
         run(['ninja', '-C', src / 'build', f'-j{jobs}', 'install-clang', 'install-clang-resource-headers'])
         shutil.rmtree(src)
-    if not has_xnu_builtins([clang, '-target', 'arm64e-apple-macos26.0']):
+    target = 'arm64e-apple-ios18.0' if ios18 else 'arm64e-apple-macos26.0'
+    if not has_xnu_builtins([clang, '-target', target]):
         sys.exit(f'{clang} has no __builtin_xnu_type_summary')
+    if ios18:
+        run([clang, '-target', target, '-mkernel', '-std=c++17',
+             '-x', 'c++', '-c', '-', '-o', os.devnull], input='''
+typedef void *__ptrauth(2, 1, 17, "authenticates-null-values") signed_ptr;
+void initialize(signed_ptr *p) { *p = nullptr; }
+void *read_back(signed_ptr *p) { return *p; }
+struct Fields { void *p; long n; };
+template<typename T> constexpr auto summary = __builtin_xnu_type_summary(T);
+static_assert(summary<Fields> == 6);
+''')
     return clang
 
 
@@ -346,6 +365,8 @@ def main(argv=None):
     parser.add_argument('prefix', nargs='?', default=os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux'))
     parser.add_argument('--package-manager', choices=('auto', *PACKAGES, 'none'), default='auto')
     parser.add_argument('--print-packages', action='store_true', help='print package commands and exit')
+    parser.add_argument('--arm64e-ios18', action='store_true',
+                        help='build the Darwin 24 cross compiler only, using installed host tools')
     parser.add_argument('--check', action='store_true', help='check installed host tools and libraries without installing')
     parser.add_argument('--llvm-config', help='llvm-config for the host Clang/libclang installation; or LLVM_CONFIG')
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count() or 4)
@@ -360,7 +381,7 @@ def main(argv=None):
         parser.error('the XNU host tools require glibc')
     if args.jobs < 1:
         parser.error('--jobs must be positive')
-    if not args.check:
+    if not args.check and not args.arm64e_ios18:
         if os.geteuid():
             parser.error('installation requires root; use --check to inspect host dependencies')
         for command in package_commands(package_manager(args.package_manager)):
@@ -377,7 +398,10 @@ def main(argv=None):
     # The llvm-project build tree takes several GB: build on disk ($TMPDIR, else /var/tmp), not in a tmpfs /tmp.
     with tempfile.TemporaryDirectory(prefix='unixnu-toolchain-', dir=os.environ.get('TMPDIR', '/var/tmp')) as tmp:
         work = Path(tmp)
-        clang = llvm(prefix, work, jobs, host)
+        clang = llvm(prefix, work, jobs, host, ios18=args.arm64e_ios18)
+        if args.arm64e_ios18:
+            print(f'Darwin 24 arm64e compiler ready at {clang}')
+            return
         shims(clt, xctoolchain, clang)
         cctools(clt, include, work, jobs, host)
         mig(clt, include, work, host)

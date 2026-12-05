@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import tempfile
 import urllib.parse
 import urllib.request
 
@@ -34,10 +35,23 @@ def restore(entry, destination=DESTINATION, tag=TAG):
     target = destination / name
     if target.exists():
         return None
-    data = fetch(entry['download_url'])
-    digest = hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
-    if digest != entry['sha']:
-        raise ValueError(f'Git blob hash mismatch: {entry["name"]}')
+    digest = entry['sha']
+    if len(digest) != 40 or any(c not in '0123456789abcdef' for c in digest):
+        raise ValueError(f'Invalid Git blob ID for {name}')
+    cached = CACHE.parent / 'header-blobs' / digest
+    data = cached.read_bytes() if cached.is_file() else None
+
+    def matches(blob):
+        return hashlib.sha1(b'blob ' + str(len(blob)).encode() + b'\0' + blob).hexdigest() == digest
+
+    if data is None or not matches(data):
+        data = fetch(entry['download_url'])
+        if not matches(data):
+            raise ValueError(f'Git blob hash mismatch: {name}')
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=cached.parent, delete=False) as partial:
+            partial.write(data)
+        Path(partial.name).replace(cached)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
     return {'name': name, 'source_tag': tag, 'git_blob': digest,

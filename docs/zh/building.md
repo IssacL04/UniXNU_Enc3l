@@ -164,6 +164,8 @@ sudo scripts/linux/setup-toolchain.py
 ./unixnu build kernel
 ```
 
+arm64e iOS 18 内核还需要能认证空指针、支持 XNU 内存分配类型内建函数的 Clang。运行 `sudo scripts/linux/setup-toolchain.py --arm64e-ios18` 可将它与默认编译器并列安装。安装到用户可写目录时，将该路径作为参数传给脚本，并将 `UNIXNU_IOS18_CLANG` 指向其下的 `llvm-arm64e-ios18/bin/clang`。
+
 驱动按主机选择 Linux 路径。它设置工具链环境，`build-xnu-4k-baseline.sh` 运行 `scripts/linux/prepare-xnu.py`：
 
 - `source`，在 xnu 补丁之后：改写少数依赖 Apple clang 或 BSD 工具的 xnu 源码（SHA 与 AES 汇编宏、mawk 下的系统调用表生成脚本、`kextsymboltool` 写入 `/dev/null`），并把 `TargetConditionals.h` 装入 fakeroot。
