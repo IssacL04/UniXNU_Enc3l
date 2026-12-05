@@ -193,7 +193,7 @@ repository = "https://github.com/UniXNU/QcomGeniSpi.git"
 revision = "eac47baefe6a5d2368a70351e6ad1b6361bedbe2"
 path = "drivers/QcomGeniSpi"
 hardware = ["Qualcomm GENI SPI"]
-os_abi = ["ipados-17.7.11-21H461"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
 board_dependencies = ["MMIO and DMA callbacks", "clocks and pins"]
 verified_devices = []
 dependencies = []
@@ -824,13 +824,13 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "2ea744eb26ccc3a0e65b167a334fac177e62a297"
-dependencies = ["Sm8750Platform", "PaganiArmDTPlatform"]
-source_files = ["PaganiButtons.cpp", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
-runtime_identifiers = ["PaganiButtons"]
+revision = "65672485e952f7d6d2cec9197764b376aafcc735"
+dependencies = ["QcomGeniSpi", "Sm8750Platform", "PaganiArmDTPlatform"]
+source_files = ["PaganiButtons.cpp", "PaganiTouch.cpp", "PaganiTouchController.h", "S3910Geni.c", "S3910Geni.h", "ButtonHardware.h", "Buttons.h", "Mapping.h", "Reports.h", "ReportTransport.h", "S3910.c", "S3910.h"]
+runtime_identifiers = ["PaganiButtons", "PaganiTouch"]
 build_stage = "kernel"
 build = ["check-ios18-hid.py", "--kernelcache", "{kernelcache}"]
-outputs = ["build/pagani-input/libPaganiButtons.a"]
+outputs = ["build/pagani-input/libPaganiButtons.a", "build/pagani-input/libPaganiTouch.a"]
 
 [[component]]
 id = "PaganiPanel"
