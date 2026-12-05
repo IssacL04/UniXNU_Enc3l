@@ -39,6 +39,8 @@ def main():
         command = compile_command(record, root / 'drivers' / ('Pagani' + driver) / f'{driver}.cpp', obj)
         if driver == 'ArmDTPlatform' and os.environ.get('XNU_PAGANI_HAPTICS') == '1':
             command.extend(['-DXNU_PAGANI_HAPTICS=1', '-I', str(root / 'drivers/PaganiHaptics')])
+        if driver == 'ArmDTPlatform' and os.environ.get('XNU_PAGANI_TORCH') == '1':
+            command.extend(['-DXNU_PAGANI_TORCH=1', '-I', str(root / 'drivers/PaganiTorch')])
         subprocess.run(command, cwd=record['directory'], check=True)
         check_object(obj.read_bytes(), driver)
         archive = output / f'lib{driver}.a'

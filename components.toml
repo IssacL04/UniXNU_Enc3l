@@ -687,7 +687,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "6a9d9e0314f3dcb5205069b09063d8abdcc2dea2"
+revision = "a29c3d6a4eb587dbbe646720b35d16126b67886e"
 source_files = ["ArmDTPlatform.cpp", "PlatformHalt.h", "PlatformRtc.h"]
 
 [[component]]
@@ -1080,8 +1080,8 @@ repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
 revision = "c888efd3ce1b817d13f28783a77cf689cb2255c9"
 path = "drivers/PaganiTorch"
 hardware = ["OnePlus 13T PKX110", "SM8750", "PM8550"]
-os_abi = ["ipados-17.7.11-21H461"]
-board_dependencies = ["Stage7Probe calls pagani_torch_start", "pagani-torch=1 (2: dry run; absent: off)", "pagani-torch-ios=1 needs phone-torch-overlay.patch and the plug-in in the Data seed and the owner trust cache"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
+board_dependencies = ["21H461 starts the driver from Stage7Probe, 22H384 from ArmDTPlatform", "pagani-torch=1 (2: dry run; absent: off)", "21H461 pagani-torch-ios=1 needs phone-torch-overlay.patch and the plug-in in the Data seed and the owner trust cache"]
 verified_devices = []
 dependencies = ["Adreno830", "Stage7Probe", "BootProgress"]
 source_files = ["PaganiTorch.cpp", "PaganiTorchIos.cpp", "PaganiTorchSysctl.c", "TorchCore.c", "TorchSpmi.c", "TorchIos.c"]
@@ -1089,3 +1089,10 @@ runtime_identifiers = ["AppleH6CamIn", "PaganiTorchUserClient", "pagani_torch_st
 build_stage = "kernel"
 build = ["{component}/scripts/build-pagani-torch.py", "--append-to", "{tree}/build/adreno830/libAdreno830.a"]
 outputs = ["build/pagani-torch/libPaganiTorch.a"]
+
+[component.os_overrides."ios-18.7.11-22H384"]
+revision = "a29c3d6a4eb587dbbe646720b35d16126b67886e"
+dependencies = ["PaganiArmDTPlatform"]
+source_files = ["PaganiTorch.cpp", "PaganiTorchSysctl.c", "TorchCore.c", "TorchSpmi.c", "PaganiTorchBoard.h"]
+runtime_identifiers = ["pagani_torch_start", "pagani_torch_status", "pagani_torch_set", "pagani_torch_request", "pagani_torch_level"]
+build = ["{component}/scripts/build-pagani-torch.py", "--darwin24"]
