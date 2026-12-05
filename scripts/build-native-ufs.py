@@ -16,6 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root-windows', action='store_true')
     parser.add_argument('--component', choices=('NativeUfs', 'NativeVirtioBlock', 'NativeRamBlock'), default='NativeUfs')
+    parser.add_argument('--donor-storage', action='store_true', help='register the native UFS window under the Darwin 24 fileset storage family')
     args = parser.parse_args()
     if args.component != 'NativeUfs' and not args.root_windows:
         parser.error('The root-binding helper requires --root-windows')
@@ -28,6 +29,10 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     obj = output / (args.component + '.o')
     command = compile_command(record, root / 'drivers' / args.component / (args.component + '.cpp'), obj)
+    if args.donor_storage:
+        if args.component != 'NativeUfs' or not args.root_windows or TRIPLE != 'arm64e-apple-ios18.0':
+            parser.error('--donor-storage requires Darwin 24 NativeUfs root windows')
+        command.append('-DPAGANI_UFS_DONOR_STORAGE=1')
     # Read-only but for the diagnostic log: NATIVE_UFS_LOG_WRITES=1 lets the log window of the unixnu partition (sheng-log=1) open and
     # its WRITE(10) and SYNCHRONIZE CACHE(10) pass; every other write command, and the Data store's window, stay refused.
     log_writes = os.environ.get('XNU_NATIVE_UFS_LOG_WRITES', '1')
