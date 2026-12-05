@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the source ArmDTPlatform and ArmCpu with XNU's recorded IOKit flags."""
 import json
-import struct
 import subprocess
 from pathlib import Path
+
+from kernel_target import check_object
 
 
 def compile_command(record, source, output):
@@ -36,10 +37,7 @@ def main():
         obj = output / f'{driver}.o'
         command = compile_command(record, root / 'drivers' / ('Pagani' + driver) / f'{driver}.cpp', obj)
         subprocess.run(command, cwd=record['directory'], check=True)
-        with obj.open('rb') as stream:
-            header = stream.read(16)
-        if len(header) != 16 or struct.unpack('<4I', header) != (0xfeedfacf, 0x100000c, 0, 1):
-            raise SystemExit(f'{driver}: expected ordinary ARM64 Mach-O object')
+        check_object(obj.read_bytes(), driver)
         archive = output / f'lib{driver}.a'
         archive.unlink(missing_ok=True)
         subprocess.run(['xcrun', 'ar', 'rcs', archive, obj], check=True)
