@@ -35,6 +35,21 @@ class AdtHandoff(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(Error, 'IOVA'):
                 self.adt(domain(invalid))
 
+    def test_usb_phy_specifiers(self):
+        psci = 'psci { compatible = "arm,psci-1.0"; method = "smc"; };'
+        providers = ('hs: phy-hs { unixnu,adt-name = "hs"; phandle = <0x201>; #phy-cells = <0>; };'
+                     'ss: phy-ss { unixnu,adt-name = "ss"; phandle = <0x202>; #phy-cells = <1>; };')
+        def usb(phys):
+            return 'usb { unixnu,adt-name = "usb"; phys = <' + phys + '>; };'
+        raw = self.adt(psci + providers + usb('&hs &ss 9'))
+        self.assertIn(struct.pack('<32sIIII', b'phys', 12, 0x201, 0x202, 9), raw)
+        for phys in ('&ss', '&hs 0x9999'):
+            with self.subTest(phys=phys), self.assertRaisesRegex(Error, 'phys'):
+                self.adt(psci + providers + usb(phys))
+        unexported = providers.replace('unixnu,adt-name = "hs";', '')
+        with self.assertRaisesRegex(Error, 'PHY missing from the ADT'):
+            self.adt(psci + unexported + usb('&hs'))
+
     def test_loader_seed_reservation(self):
         psci = 'psci { compatible = "arm,psci-1.0"; method = "smc"; };'
         for size in (64, 256):

@@ -55,14 +55,14 @@ See the [device template](/porting/device-repository) and [SoC support](/porting
 
 | Property | Input | ADT representation |
 | --- | --- | --- |
-| `compatible`, `device_type`, `reg-names`, `interrupt-names`, `clock-names`, `method` | NUL-terminated strings | String bytes |
-| `phandle`, `linux,phandle`, `#interrupt-cells`, `#iommu-cells`, `clock-frequency`, `timebase-frequency` | One big-endian cell | Little-endian u32 |
+| `compatible`, `device_type`, `reg-names`, `interrupt-names`, `clock-names`, `method`, `dr_mode`, `maximum-speed`, `configuration-string`, `phy-names` | NUL-terminated strings | String bytes |
+| `phandle`, `linux,phandle`, `#interrupt-cells`, `#iommu-cells`, `#clock-cells`, `#phy-cells`, `clock-frequency`, `timebase-frequency` | One big-endian cell | Little-endian u32 |
 | `redistributor-stride` | One or two cells | Little-endian u64 |
 | `interrupt-controller`, `dma-coherent` | Empty property | Empty property |
 | `reg` | Address/size tuples using the parent's cell widths | Translated physical u64 address/size pairs |
 | `interrupts` | Specifiers using the referenced controller's `#interrupt-cells` | Little-endian cells |
 | `interrupt-parent` | Controller phandle | Little-endian phandle |
-| `iommus`, `clocks` | Phandle and provider-defined argument cells | Little-endian cells |
+| `iommus`, `clocks`, `phys` | Phandle and provider-defined argument cells | Little-endian cells |
 | `unixnu,adt-name` | Exported hardware node name | Child name under `/arm-io` |
 | `unixnu,cluster-type` | `"E"` or `"P"` on a CPU node | `cluster-type`, the character as a little-endian u32 |
 | `status` | `okay`, `ok`, or disabled state | Selects enabled nodes |

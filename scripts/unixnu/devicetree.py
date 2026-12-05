@@ -202,11 +202,13 @@ def arm_io_window(hardware):
     return base, top - base
 
 
-STRINGS = {'compatible', 'device_type', 'reg-names', 'interrupt-names', 'clock-names', 'method'}
-U32 = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-cells', 'clock-frequency', 'timebase-frequency'}
+STRINGS = {'compatible', 'device_type', 'reg-names', 'interrupt-names', 'clock-names', 'method',
+           'dr_mode', 'maximum-speed', 'phy-names', 'configuration-string'}
+U32 = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-cells', '#phy-cells',
+       'clock-frequency', 'timebase-frequency'}
 U64 = {'redistributor-stride'}
 FLAGS = {'interrupt-controller', 'dma-coherent'}
-REFERENCES = {'interrupt-parent': None, 'iommus': '#iommu-cells', 'clocks': '#clock-cells'}
+REFERENCES = {'interrupt-parent': None, 'iommus': '#iommu-cells', 'clocks': '#clock-cells', 'phys': '#phy-cells'}
 
 
 def hardware_properties(entry, handles, base=0):
@@ -232,6 +234,8 @@ def hardware_properties(entry, handles, base=0):
                 target = handles.get(cells[index])
                 if target is None or not target.enabled():
                     raise Error(f'{entry.name}: unresolved {key} reference')
+                if key == 'phys' and 'unixnu,adt-name' not in target.properties:
+                    raise Error(f'{entry.name}: phys refers to a PHY missing from the ADT')
                 count = target.scalar(REFERENCES[key]) if REFERENCES[key] else 0
                 index += count + 1
             if index != len(cells) or not cells:

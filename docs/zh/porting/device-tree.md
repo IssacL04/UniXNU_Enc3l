@@ -54,14 +54,14 @@ payload 步骤运行 `dtc`，在解析后的输出目录写入 `device-tree/hard
 
 | 属性 | 输入 | ADT 表示 |
 | --- | --- | --- |
-| `compatible`, `device_type`, `reg-names`, `interrupt-names`, `clock-names`, `method` | NUL 结尾的字符串 | 字符串字节 |
-| `phandle`, `linux,phandle`, `#interrupt-cells`, `#iommu-cells`, `clock-frequency`, `timebase-frequency` | 一个大端 cell | 小端 u32 |
+| `compatible`, `device_type`, `reg-names`, `interrupt-names`, `clock-names`, `method`, `dr_mode`, `maximum-speed`, `configuration-string`, `phy-names` | NUL 结尾的字符串 | 字符串字节 |
+| `phandle`, `linux,phandle`, `#interrupt-cells`, `#iommu-cells`, `#clock-cells`, `#phy-cells`, `clock-frequency`, `timebase-frequency` | 一个大端 cell | 小端 u32 |
 | `redistributor-stride` | 一或两个 cell | 小端 u64 |
 | `interrupt-controller`, `dma-coherent` | 空属性 | 空属性 |
 | `reg` | 按父节点 cell 宽度编码的地址和长度 | 转换后的物理 u64 地址与长度对 |
 | `interrupts` | 按控制器 `#interrupt-cells` 编码的描述符 | 小端 cell |
 | `interrupt-parent` | 控制器 phandle | 小端 phandle |
-| `iommus`, `clocks` | phandle 和提供者定义的参数 cell | 小端 cell |
+| `iommus`, `clocks`, `phys` | phandle 和提供者定义的参数 cell | 小端 cell |
 | `unixnu,adt-name` | 导出的硬件节点名 | `/arm-io` 下的子节点名 |
 | `unixnu,cluster-type` | CPU 节点上的 `"E"` 或 `"P"` | `cluster-type`，该字符的小端 u32 |
 | `status` | `okay`、`ok` 或禁用状态 | 选择启用节点 |
