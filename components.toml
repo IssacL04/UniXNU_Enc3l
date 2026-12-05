@@ -687,7 +687,7 @@ build = []
 outputs = []
 
 [component.os_overrides."ios-18.7.11-22H384"]
-revision = "0828522a6c0d83522efd594ed8ecbedd9703c0e9"
+revision = "6a9d9e0314f3dcb5205069b09063d8abdcc2dea2"
 source_files = ["ArmDTPlatform.cpp", "PlatformHalt.h", "PlatformRtc.h"]
 
 [[component]]
@@ -941,8 +941,8 @@ repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
 revision = "c888efd3ce1b817d13f28783a77cf689cb2255c9"
 path = "drivers/PaganiHaptics"
 hardware = ["OnePlus 13T PKX110", "SM8750", "PMIH010x"]
-os_abi = ["ipados-17.7.11-21H461"]
-board_dependencies = ["Stage7Probe calls pagani_haptics_start", "pagani-haptics=1 (2: dry run; absent: off)", "PaganiPeripherals.h haptics constants (PAGANI_HAPTICS_*)"]
+os_abi = ["ipados-17.7.11-21H461", "ios-18.7.11-22H384"]
+board_dependencies = ["21H461 starts the driver from Stage7Probe, 22H384 from ArmDTPlatform", "pagani-haptics=1 (2: dry run; absent: off)", "PaganiPeripherals.h haptics constants (PAGANI_HAPTICS_*)"]
 verified_devices = []
 dependencies = ["Adreno830", "Stage7Probe", "BootProgress"]
 source_files = ["PaganiHaptics.cpp", "HapticsCore.c", "HapticsSpmi.c"]
@@ -950,6 +950,12 @@ runtime_identifiers = ["pagani_haptics_start", "pagani_haptics_status", "pagani_
 build_stage = "kernel"
 build = ["{component}/scripts/build-pagani-haptics.py", "--append-to", "{tree}/build/adreno830/libAdreno830.a"]
 outputs = ["build/pagani-haptics/libPaganiHaptics.a"]
+
+[component.os_overrides."ios-18.7.11-22H384"]
+revision = "6a9d9e0314f3dcb5205069b09063d8abdcc2dea2"
+dependencies = ["PaganiArmDTPlatform", "PaganiBattery"]
+source_files = ["PaganiHaptics.cpp", "PaganiHapticsIos.cpp", "HapticsCore.c", "HapticsSpmi.c", "HapticsIos.c", "PaganiHapticsBoard.h"]
+build = ["{component}/scripts/build-pagani-haptics.py", "--darwin24"]
 
 [[component]]
 id = "PaganiSensors"

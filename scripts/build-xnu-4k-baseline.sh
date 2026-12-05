@@ -679,6 +679,12 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$BATTERY_ARCHIVE"
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $BATTERY_ARCHIVE"
   fi
+  if [ "${XNU_PAGANI_HAPTICS:-0}" = 1 ]; then
+    HAPTICS_ARCHIVE=$ROOT/build/pagani-haptics/libPaganiHaptics.a
+    test -f "$HAPTICS_ARCHIVE"
+    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES $HAPTICS_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $HAPTICS_ARCHIVE"
+  fi
   if [ "${XNU_PAGANI_BUTTONS:-0}" = 1 ]; then
     BUTTONS_ARCHIVE=$ROOT/build/pagani-input/libPaganiButtons.a
     test -f "$BUTTONS_ARCHIVE"
@@ -852,6 +858,7 @@ python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE
   "$OWNER_ROOT_PROBE" "${XNU_VERIFIED_ROOT_ARCHIVE:-$ROOT/build/verified-root-xnu/libVerifiedRootProbe.a}" \
   "$NATIVE_RAM_BLOCK" "${XNU_NATIVE_RAM_BLOCK_ARCHIVE:-$ROOT/build/ram-block/libRamBlock.a}" \
   "${XNU_PAGANI_BATTERY:-0}" "$ROOT/build/pagani-battery/libPaganiBattery.a" \
+  "${XNU_PAGANI_HAPTICS:-0}" "$ROOT/build/pagani-haptics/libPaganiHaptics.a" \
   "${XNU_PAGANI_BUTTONS:-0}" "$ROOT/build/pagani-input/libPaganiButtons.a" \
   "${XNU_PAGANI_TOUCH:-0}" "$ROOT/build/pagani-input/libPaganiTouch.a" \
   "$PAGANI_HID_REPORTS" "$ROOT/build/pagani-input/libIOHIDReportSupport.a" \

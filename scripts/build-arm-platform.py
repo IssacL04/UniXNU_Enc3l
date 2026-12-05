@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the source ArmDTPlatform and ArmCpu with XNU's recorded IOKit flags."""
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -36,6 +37,8 @@ def main():
         output.mkdir(parents=True, exist_ok=True)
         obj = output / f'{driver}.o'
         command = compile_command(record, root / 'drivers' / ('Pagani' + driver) / f'{driver}.cpp', obj)
+        if driver == 'ArmDTPlatform' and os.environ.get('XNU_PAGANI_HAPTICS') == '1':
+            command.extend(['-DXNU_PAGANI_HAPTICS=1', '-I', str(root / 'drivers/PaganiHaptics')])
         subprocess.run(command, cwd=record['directory'], check=True)
         check_object(obj.read_bytes(), driver)
         archive = output / f'lib{driver}.a'
