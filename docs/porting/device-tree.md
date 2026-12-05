@@ -211,7 +211,7 @@ arm-io {
   device_type = "arm-io";
   #address-cells = <2>;
   #size-cells = <2>;
-  ranges = <0 0 0x100000000>;
+  ranges = <0 0  0 0x00400000  0 0x16c00000>;
   intc {
     name = "intc";
     compatible = "arm,gic-v3";
@@ -220,7 +220,7 @@ arm-io {
 }
 ```
 
-`ranges` maps the bus window. The common generator translates source registers to physical addresses, then emits `arm-io` with one window from the lowest exported register (rounded down to 16 MiB) to the highest. Child `reg` values are offsets from the window base. XNU reads that base as the SoC base and requires it to be non-zero, so an exported register below 16 MiB is an error.
+`ranges` describes one window covering all exported physical registers. Child `reg` values are offsets from its base. The generator rounds the base down to a 16 MiB boundary when possible. For lower addresses, it uses the largest power-of-two alignment that gives a nonzero base. XNU requires a nonzero SoC base, so a register at address zero cannot be exported on this bus.
 
 ### product and buttons
 

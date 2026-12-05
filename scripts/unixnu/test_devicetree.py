@@ -35,6 +35,29 @@ class AdtHandoff(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(Error, 'IOVA'):
                 self.adt(domain(invalid))
 
+    def test_low_peripheral_window(self):
+        def export(address):
+            return ('mailbox { unixnu,adt-name = "ipcc"; reg = <' + hex(address) + ' 0x1000>; };')
+        for address, base in ((0x406000, 0x400000), (0x16c00000, 0x16000000)):
+            with self.subTest(address=address):
+                raw = self.adt(export(address), cpus=1)
+                top = (address + 0x1000 + (1 << 24) - 1) & ~((1 << 24) - 1)
+                self.assertIn(struct.pack('<32sIQQQ', b'ranges', 24, 0, base, top - base), raw)
+                self.assertIn(struct.pack('<32sIQQ', b'reg', 16, address - base, 0x1000), raw)
+        with self.assertRaisesRegex(Error, 'non-zero base'):
+            self.adt(export(0), cpus=1)
+
+    def test_smmu_stream_table_shapes(self):
+        for key, width in (('qcom,handoff-smrs', 2), ('qcom,actlr', 3)):
+            def encode(values):
+                entry = devicetree.FdtNode('smmu', properties={key: struct.pack(f'>{len(values)}I', *values)})
+                return dict(devicetree.hardware_properties(entry, {}))[key]
+            record = (0xabcd, 0xff) if width == 2 else (0xabcd, 0xff, 0x12345678)
+            self.assertEqual(encode(record * 2), struct.pack(f'<{width * 2}I', *(record * 2)))
+            for bad in ((), record[:-1], (0x10000, *record[1:]), (record[0], 0x10000, *record[2:])):
+                with self.subTest(key=key, cells=bad), self.assertRaisesRegex(Error, key):
+                    encode(bad)
+
     def test_usb_phy_specifiers(self):
         psci = 'psci { compatible = "arm,psci-1.0"; method = "smc"; };'
         providers = ('hs: phy-hs { unixnu,adt-name = "hs"; phandle = <0x201>; #phy-cells = <0>; };'

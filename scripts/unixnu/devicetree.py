@@ -195,19 +195,23 @@ def arm_io_window(hardware):
              for address, size in registers(entry)]
     if not spans:
         return ARM_IO_ALIGN, ARM_IO_ALIGN
-    base = min(address for address, _ in spans) & ~(ARM_IO_ALIGN - 1)
+    lowest = min(address for address, _ in spans)
+    if lowest == 0:
+        raise Error('arm-io needs a non-zero base: an exported register starts at address zero')
+    # Keep the usual 16 MiB alignment where possible. Low peripherals such as
+    # the SM8750 IPCC need a smaller alignment to keep the SoC base non-zero.
+    align = min(ARM_IO_ALIGN, 1 << (lowest.bit_length() - 1))
+    base = lowest & ~(align - 1)
     top = -(-max(address + size for address, size in spans) // ARM_IO_ALIGN) * ARM_IO_ALIGN
-    if not base:
-        raise Error('arm-io needs a non-zero base: an exported register lies below 16 MiB')
     return base, top - base
 
 
 STRINGS = {'compatible', 'device_type', 'reg-names', 'interrupt-names', 'clock-names', 'method',
            'dr_mode', 'maximum-speed', 'phy-names', 'configuration-string'}
-U32 = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-cells', '#phy-cells',
+U32 = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-cells', '#phy-cells', '#global-interrupts', '#mbox-cells',
        'clock-frequency', 'timebase-frequency', 'qcom,fastrpc-context-bank'}
 U64 = {'redistributor-stride'}
-FLAGS = {'interrupt-controller', 'dma-coherent'}
+FLAGS = {'interrupt-controller', 'dma-coherent', 'qcom,use-3-lvl-tables'}
 REFERENCES = {'interrupt-parent': None, 'iommus': '#iommu-cells', 'clocks': '#clock-cells', 'phys': '#phy-cells'}
 
 
@@ -240,6 +244,13 @@ def hardware_properties(entry, handles, base=0):
                 index += count + 1
             if index != len(cells) or not cells:
                 raise Error(f'{entry.name}: invalid {key} arguments')
+            properties.append((key, struct.pack(f'<{len(cells)}I', *cells)))
+        elif key in ('qcom,handoff-smrs', 'qcom,actlr'):
+            cells = entry.cells(key)
+            width = 2 if key == 'qcom,handoff-smrs' else 3
+            if not cells or len(cells) % width or any(
+                    cell > 0xffff for i in range(0, len(cells), width) for cell in cells[i:i + 2]):
+                raise Error(f'{entry.name}: invalid stream ID or mask in {key}')
             properties.append((key, struct.pack(f'<{len(cells)}I', *cells)))
         elif key == 'qcom,iommu-geometry':
             addr_cells = cell_count(entry.parent, '#address-cells', 2)
