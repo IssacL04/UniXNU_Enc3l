@@ -1,0 +1,53 @@
+diff --git a/iig.cpp b/iig.cpp
+index 10a773e..c8d71cb 100644
+--- a/iig.cpp
++++ b/iig.cpp
+@@ -1648,7 +1648,8 @@ std::vector<ClassRecord> class_records(const ParseState &state)
+ 
+ std::string action_class_name(const ClassInfo &klass, const MethodInfo &method)
+ {
+-	return "OSAction_" + klass.name + "_" + method.name;
++	const std::string owner = annotation_value(klass.annotations, "extends=");
++	return "OSAction_" + (owner.empty() ? klass.name : owner) + "_" + method.name;
+ }
+ 
+ bool is_retained_object_out_parameter(const std::map<std::string, const ClassInfo *> &classes,
+@@ -2397,11 +2398,12 @@ void write_action_class_for_type_method(std::ostringstream &out,
+ 	out << "};\n\n";
+ }
+ 
+-void write_action_classes_for_type_methods(std::ostringstream &out, const ClassInfo &klass)
++void write_action_classes_for_type_methods(std::ostringstream &out, const ParseState &state,
++    const ClassInfo &klass)
+ {
+-	for (const MethodInfo &method : klass.methods) {
+-		if (method_has_type_annotation(method)) {
+-			write_action_class_for_type_method(out, klass, method);
++	for (const MethodInfo *method : generated_methods_for_class(state, klass)) {
++		if (method_has_type_annotation(*method)) {
++			write_action_class_for_type_method(out, klass, *method);
+ 		}
+ 	}
+ }
+@@ -4486,7 +4488,11 @@ void write_impl_action_dispatch(std::ostringstream &out,
+ void write_impl_action_class_blocks(std::ostringstream &out, const ParseState &state)
+ {
+ 	for (const ClassInfo *klass : generated_main_classes(state)) {
+-		for (const std::string &action_class : action_class_names_for_type_methods(*klass)) {
++		for (const MethodInfo *method : generated_methods_for_class(state, *klass)) {
++			if (!method_has_type_annotation(*method)) {
++				continue;
++			}
++			const std::string action_class = action_class_name(*klass, *method);
+ 			write_impl_action_class_description(out, action_class);
+ 			write_impl_action_dispatch(out, action_class);
+ 		}
+@@ -4522,7 +4528,7 @@ void write_class_replacement(std::ostringstream &out, const Options &opt,
+ 	    << "#else /* __DOCUMENTATION__ */\n\n";
+ 	write_generated_class(out, klass, state, classes, basename_of(opt.def),
+ 	    source_start);
+-	write_action_classes_for_type_methods(out, klass);
++	write_action_classes_for_type_methods(out, state, klass);
+ 	out << "#endif /* !__DOCUMENTATION__ */\n";
+ }
+ 

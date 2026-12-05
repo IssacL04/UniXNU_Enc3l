@@ -330,12 +330,17 @@ def iig(xctoolchain, work, host):
     """Build iig with the selected libclang and its resource headers."""
     src = work / 'iig-port'
     git_checkout(src, 'https://github.com/Nyktis/iig-port', IIG_PORT_COMMIT)
-    run(['patch', '-d', src, '-p1', '--batch', '--forward', '-i', HERE / 'iig-port-darwin-target.patch'])
+    for name in ('iig-port-darwin-target.patch', 'iig-port-extension-actions.patch'):
+        run(['patch', '-d', src, '-p1', '--batch', '--forward', '-i', HERE / name])
     flags = shlex.split(run([host.config, '--cxxflags', '--ldflags'], input=''))
-    (xctoolchain / 'bin').mkdir(parents=True, exist_ok=True)
-    run([host.cxx, *flags, '-std=c++17',
-         f'-DUNIXNU_CLANG_RESOURCE_DIR="{host.resource}"', src / 'iig.cpp',
-         f'-Wl,-rpath,{host.libdir}', '-lclang', '-ldl', '-o', xctoolchain / 'bin/iig'])
+    target = xctoolchain / 'bin/iig'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        binary = Path(tmp) / 'iig'
+        run([host.cxx, *flags, '-std=c++17',
+             f'-DUNIXNU_CLANG_RESOURCE_DIR="{host.resource}"', src / 'iig.cpp',
+             f'-Wl,-rpath,{host.libdir}', '-lclang', '-ldl', '-o', binary])
+        binary.replace(target)
 
 
 def host_cc(clt, include, host):
@@ -365,8 +370,10 @@ def main(argv=None):
     parser.add_argument('prefix', nargs='?', default=os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux'))
     parser.add_argument('--package-manager', choices=('auto', *PACKAGES, 'none'), default='auto')
     parser.add_argument('--print-packages', action='store_true', help='print package commands and exit')
-    parser.add_argument('--arm64e-ios18', action='store_true',
-                        help='build the Darwin 24 cross compiler only, using installed host tools')
+    component = parser.add_mutually_exclusive_group()
+    component.add_argument('--arm64e-ios18', action='store_true',
+                           help='build the Darwin 24 cross compiler only, using installed host tools')
+    component.add_argument('--iig-only', action='store_true', help='rebuild only the DriverKit interface generator')
     parser.add_argument('--check', action='store_true', help='check installed host tools and libraries without installing')
     parser.add_argument('--llvm-config', help='llvm-config for the host Clang/libclang installation; or LLVM_CONFIG')
     parser.add_argument('-j', '--jobs', type=int, default=os.cpu_count() or 4)
@@ -381,7 +388,7 @@ def main(argv=None):
         parser.error('the XNU host tools require glibc')
     if args.jobs < 1:
         parser.error('--jobs must be positive')
-    if not args.check and not args.arm64e_ios18:
+    if not args.check and not args.arm64e_ios18 and not args.iig_only:
         if os.geteuid():
             parser.error('installation requires root; use --check to inspect host dependencies')
         for command in package_commands(package_manager(args.package_manager)):
@@ -398,6 +405,10 @@ def main(argv=None):
     # The llvm-project build tree takes several GB: build on disk ($TMPDIR, else /var/tmp), not in a tmpfs /tmp.
     with tempfile.TemporaryDirectory(prefix='unixnu-toolchain-', dir=os.environ.get('TMPDIR', '/var/tmp')) as tmp:
         work = Path(tmp)
+        if args.iig_only:
+            iig(xctoolchain, work, host)
+            print(f'DriverKit interface generator ready at {xctoolchain / "bin/iig"}')
+            return
         clang = llvm(prefix, work, jobs, host, ios18=args.arm64e_ios18)
         if args.arm64e_ios18:
             print(f'Darwin 24 arm64e compiler ready at {clang}')
