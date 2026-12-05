@@ -205,7 +205,7 @@ def arm_io_window(hardware):
 STRINGS = {'compatible', 'device_type', 'reg-names', 'interrupt-names', 'clock-names', 'method',
            'dr_mode', 'maximum-speed', 'phy-names', 'configuration-string'}
 U32 = {'phandle', 'linux,phandle', '#interrupt-cells', '#iommu-cells', '#clock-cells', '#phy-cells',
-       'clock-frequency', 'timebase-frequency'}
+       'clock-frequency', 'timebase-frequency', 'qcom,fastrpc-context-bank'}
 U64 = {'redistributor-stride'}
 FLAGS = {'interrupt-controller', 'dma-coherent'}
 REFERENCES = {'interrupt-parent': None, 'iommus': '#iommu-cells', 'clocks': '#clock-cells', 'phys': '#phy-cells'}
