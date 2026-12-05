@@ -12,6 +12,8 @@ For arm64e fileset kernel collections, `emit_prelink.py` selects the fileset
 emitter and generates a function/data map. `--fileset-map FILE` supplies an
 existing map with matching input hashes and matcher version. The selected roots
 and their dependency closure are retained.
+The emitter checks whether the native kernel defines the `IOBlockStorageDevice` metaclass.
+If the closure also includes the donor IOStorageFamily, prelink stops before writing the candidate.
 Code comparison accounts for complete compiler-inserted PAC failure checks;
 the emitted native code retains them. Both emitter entry points validate the
 matching code signature before reusing a map.
