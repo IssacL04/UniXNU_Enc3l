@@ -32,7 +32,7 @@ def main():
     if args.donor_storage:
         if args.component != 'NativeUfs' or not args.root_windows or TRIPLE != 'arm64e-apple-ios18.0':
             parser.error('--donor-storage requires Darwin 24 NativeUfs root windows')
-        command.append('-DPAGANI_UFS_DONOR_STORAGE=1')
+        command += ['-DPAGANI_UFS_DONOR_STORAGE=1', '-DNATIVE_VERIFIED_POLICY_HANDOFF=1']
     # Read-only but for the diagnostic log: NATIVE_UFS_LOG_WRITES=1 lets the log window of the unixnu partition (sheng-log=1) open and
     # its WRITE(10) and SYNCHRONIZE CACHE(10) pass; every other write command, and the Data store's window, stay refused.
     log_writes = os.environ.get('XNU_NATIVE_UFS_LOG_WRITES', '1')
