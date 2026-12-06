@@ -8,6 +8,9 @@ import struct
 
 ARCH = os.environ.get('UNIXNU_XNU_ARCH', 'arm64')
 IOS_VERSION = os.environ.get('UNIXNU_IOS_VERSION', '17.0')
+KERNEL_CONFIG = os.environ.get('XNU_KERNEL_CONFIG', 'DEVELOPMENT')
+KERNEL_CONFIG_LOWER = KERNEL_CONFIG.lower()
+OBJ_SUBDIR = f'{KERNEL_CONFIG}_ARM64_BCM2837'
 TRIPLE = f'{ARCH}-apple-ios{IOS_VERSION}'
 _major, _minor = (IOS_VERSION.split('.') + ['0'])[:2]
 DEPLOYMENT = (2, int(_major) << 16 | int(_minor) << 8)

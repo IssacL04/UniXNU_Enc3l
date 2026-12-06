@@ -1,8 +1,9 @@
 """Symbol names of the XNU kernel of a build tree, for the archives that must not collide with it."""
+import os
 import subprocess
 from pathlib import Path
 
-OBJ = 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
+OBJ = f'build/xnu/ios-obj/{os.environ.get("XNU_KERNEL_CONFIG", "DEVELOPMENT")}_ARM64_BCM2837'
 
 
 def defined_names(paths, global_only):

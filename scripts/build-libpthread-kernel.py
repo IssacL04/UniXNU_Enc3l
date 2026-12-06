@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from kernel_target import TRIPLE, check_object
+from kernel_target import KERNEL_CONFIG, OBJ_SUBDIR, TRIPLE, check_object
 from xnu_symbols import kernel_names
 SOURCE = ROOT / 'refer/libpthread'
 # The OS profile pins the source; without it, the Darwin 23 revision.
@@ -30,7 +30,7 @@ for patch in sorted((ROOT / 'patches/libpthread').glob('*.patch')):
 SOURCE = WORK
 OUT = ROOT / 'build/libpthread-kernel'
 OUT.mkdir(parents=True, exist_ok=True)
-recipe = ROOT / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/osfmk/DEVELOPMENT/prng_random.o.json'
+recipe = ROOT / 'build/xnu/ios-obj' / OBJ_SUBDIR / 'osfmk' / KERNEL_CONFIG / 'prng_random.o.json'
 record = json.loads(recipe.read_text().strip().rstrip(','))
 sdk = subprocess.check_output(['xcrun', '--sdk', 'iphoneos', '--show-sdk-path'], text=True).strip()
 
@@ -56,7 +56,7 @@ def compile_one(source, destination, namespace=None):
                    '-isysroot', sdk, '-mkernel', '-ffreestanding', '-fno-builtin', '-fno-stack-check',
                    '-std=gnu11', '-fblocks', '-O2', '-mno-implicit-float',
                    '-DKERNEL=1', '-DKERNEL_PRIVATE=1', '-DXNU_KERNEL_PRIVATE=1',
-                   '-DMACH_KERNEL_PRIVATE=1', '-DMACH_ASSERT=1', '-DDEBUG=1',
+                   '-DMACH_KERNEL_PRIVATE=1', *([] if KERNEL_CONFIG == 'RELEASE' else ['-DMACH_ASSERT=1', '-DDEBUG=1']),
                    '-D__PTHREAD_EXPOSE_INTERNALS__=1', '-DABSOLUTETIME_SCALAR_TYPE=1', '-DNEEDS_SCHED_CALL_T=1',
                    '-I', str(SOURCE / 'private'), '-I', str(SOURCE / 'include'), '-I', str(SOURCE),
                    '-I', str(framework / 'PrivateHeaders'), '-I', str(framework / 'Headers'),

@@ -214,8 +214,9 @@ def build(ctx, modules):
         generated.mkdir(parents=True, exist_ok=True)
         env['UNIXNU_GENERATED_DIR'] = str(generated)
     env['JOBS'] = str(ctx.jobs)
-    object_dir = ctx.tree / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837'
-    record = object_dir / 'osfmk/DEVELOPMENT/startup.o.json'
+    kernel_config = env.get('XNU_KERNEL_CONFIG', 'DEVELOPMENT')
+    object_dir = ctx.tree / f'build/xnu/ios-obj/{kernel_config}_ARM64_BCM2837'
+    record = object_dir / f'osfmk/{kernel_config}/startup.o.json'
     pan_mode = object_dir / '.native-pan-mode'
     source_stamp = ctx.work / 'xnu-inputs.json'
     needs_symbols = env.get('XNU_BUILD_ARCHIVES') == '1' and (

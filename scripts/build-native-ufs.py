@@ -9,7 +9,7 @@ import runpy
 import subprocess
 import tempfile
 import uuid
-from kernel_target import TRIPLE, check_object
+from kernel_target import KERNEL_CONFIG, OBJ_SUBDIR, TRIPLE, check_object
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
         parser.error('The root-binding helper requires --root-windows')
     root = Path(__file__).resolve().parents[1]
     compile_command = runpy.run_path(str(root / 'scripts/build-arm-platform.py'))['compile_command']
-    recipe = root / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json'
+    recipe = root / 'build/xnu/ios-obj' / OBJ_SUBDIR / 'iokit' / KERNEL_CONFIG / 'IOPlatformExpert.cpo.json'
     record = json.loads(recipe.read_text().strip().rstrip(','))
     output = root / {'NativeUfs': 'build/native-ufs', 'NativeVirtioBlock': 'build/native-virtio-block',
                      'NativeRamBlock': 'build/native-ram-block'}[args.component]
@@ -90,7 +90,7 @@ def main():
     if args.root_windows and args.component == 'NativeUfs' and TRIPLE == 'arm64e-apple-ios18.0':
         # Darwin 23 supplies these objects in its separate verified-root probe archive.
         kit = root / 'kits/PaganiVerifiedRoot'
-        recipe = root / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/bsd_init.o.json'
+        recipe = root / 'build/xnu/ios-obj' / OBJ_SUBDIR / 'bsd' / KERNEL_CONFIG / 'bsd_init.o.json'
         c_record = json.loads(recipe.read_text().strip().rstrip(','))
         for source in (kit / 'src/verified_root.c', kit / 'adapters/xnu_crypto.c'):
             verifier = output / (source.stem + '.o')

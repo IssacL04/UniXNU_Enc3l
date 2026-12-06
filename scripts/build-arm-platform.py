@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from kernel_target import check_object
+from kernel_target import KERNEL_CONFIG, OBJ_SUBDIR, check_object
 
 
 def compile_command(record, source, output):
@@ -30,7 +30,7 @@ def compile_command(record, source, output):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    recipe = root / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/iokit/DEVELOPMENT/IOPlatformExpert.cpo.json'
+    recipe = root / 'build/xnu/ios-obj' / OBJ_SUBDIR / 'iokit' / KERNEL_CONFIG / 'IOPlatformExpert.cpo.json'
     record = json.loads(recipe.read_text().strip().rstrip(','))
     for driver, folder in [('ArmDTPlatform', 'armdt-platform'), ('ArmCpu', 'armcpu')]:
         output = root / 'build' / folder
