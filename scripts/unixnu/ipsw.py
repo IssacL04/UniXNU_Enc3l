@@ -260,28 +260,40 @@ def im4p_payload(data, expected_type=None):
 
 
 def static_trust_bundle(ctx, source=None):
-    """Pack the pinned production StaticTrustCache into DarwinBoot's single-module offset table."""
+    """Pack the pinned production trust cache module(s) into DarwinBoot's offset table."""
     payload = ctx.board['payload']
-    member = payload['static_trust_cache_member']
     donor = ctx.board['ipsw']
-    pin = donor.get('sha256', {}).get(member)
-    if not pin or Path(member).name != member or not payload.get('trust_cache_sha256'):
+    specs = [('StaticTrustCache', payload['static_trust_cache_member'], b'trst')]
+    if payload.get('system_trust_cache_member'):
+        specs.append(('Cryptex1,SystemTrustCache', payload['system_trust_cache_member'], b'trcs'))
+    if not payload.get('trust_cache_sha256'):
         raise Error('static trust cache needs a pinned IPSW member and a pinned bundle')
     directory = ctx.out_root / 'ipsw' / donor['build']
-    path = directory / member
-    if source is not None or not path.is_file():
-        source = source or Ipsw(ctx)
-        if Path(source.member('StaticTrustCache')).name != member:
-            raise Error('static trust cache member differs from the selected IPSW identity')
-        path = source.extract('StaticTrustCache')
-    original = path.read_bytes()
-    if hashlib.sha256(original).hexdigest() != pin:
-        raise Error(f'{path}: static trust cache differs from its IPSW pin')
-    module = im4p_payload(original, expected_type=b'trst')
-    if (len(module) < 24 or struct.unpack_from('<I', module)[0] != 2
-            or len(module) != 24 + 24 * struct.unpack_from('<I', module, 20)[0]):
-        raise Error(f'{path}: invalid version-2 static trust cache')
-    bundle = struct.pack('<II', 1, 8) + module
+    modules = []
+    for component, member, expected_type in specs:
+        pin = donor.get('sha256', {}).get(member)
+        if not pin or Path(member).name != member:
+            raise Error(f'{component} trust cache needs a pinned IPSW member')
+        path = directory / member
+        if source is not None or not path.is_file():
+            source = source or Ipsw(ctx)
+            if Path(source.member(component)).name != member:
+                raise Error(f'{component} member differs from the selected IPSW identity')
+            path = source.extract(component)
+        original = path.read_bytes()
+        if hashlib.sha256(original).hexdigest() != pin:
+            raise Error(f'{path}: {component} trust cache differs from its IPSW pin')
+        module = im4p_payload(original, expected_type=expected_type)
+        if (len(module) < 24 or struct.unpack_from('<I', module)[0] != 2
+                or len(module) != 24 + 24 * struct.unpack_from('<I', module, 20)[0]):
+            raise Error(f'{path}: invalid version-2 trust cache ({component})')
+        modules.append(module)
+    cursor = 4 + 4 * len(modules)
+    offsets = []
+    for module in modules:
+        offsets.append(cursor)
+        cursor += len(module)
+    bundle = struct.pack(f'<{1 + len(modules)}I', len(modules), *offsets) + b''.join(modules)
     digest = hashlib.sha256(bundle).hexdigest()
     if digest not in payload['trust_cache_sha256']:
         raise Error('static trust cache bundle differs from its payload pin')

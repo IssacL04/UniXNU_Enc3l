@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import tempfile
 from pathlib import Path
 
@@ -67,6 +68,48 @@ def check_data_input(ctx, data):
                     'persistent Data still needs its original seed to publish the volume')
 
 
+def _fileset_kernel_symbols(data):
+    """For an MH_FILESET kernelcache, return (fileset_entry_names, defined_kernel_symbols) or None."""
+    if len(data) < 32:
+        return None
+    magic, _, _, filetype, ncmds, _ = struct.unpack_from('<6I', data, 0)
+    if magic != 0xfeedfacf or filetype != 12:
+        return None
+    at = 32
+    entries = {}
+    for _ in range(ncmds):
+        if at + 8 > len(data):
+            raise Error('truncated MH_FILESET load commands')
+        cmd, size = struct.unpack_from('<II', data, at)
+        if size < 8 or at + size > len(data):
+            raise Error('invalid MH_FILESET load command')
+        if cmd == 0x80000035:  # LC_FILESET_ENTRY
+            _, fileoff, nameoff = struct.unpack_from('<QQI', data, at + 8)
+            name = data[at + nameoff:at + size].split(b'\0', 1)[0].decode('ascii', 'ignore')
+            entries[name] = fileoff
+        at += size
+    kernel_off = entries.get('com.apple.kernel')
+    if kernel_off is None or kernel_off + 32 > len(data):
+        raise Error('MH_FILESET kernel is missing its com.apple.kernel entry')
+    k_magic, _, _, _, k_ncmds, _ = struct.unpack_from('<6I', data, kernel_off)
+    if k_magic != 0xfeedfacf:
+        raise Error('com.apple.kernel entry is not a 64-bit Mach-O')
+    defined = set()
+    kat = kernel_off + 32
+    for _ in range(k_ncmds):
+        cmd, size = struct.unpack_from('<II', data, kat)
+        if cmd == 2:  # LC_SYMTAB
+            symoff, nsyms, stroff, strsize = struct.unpack_from('<4I', data, kat + 8)
+            for index in range(nsyms):
+                strx, n_type, _, _, _ = struct.unpack_from('<IBBHQ', data, symoff + index * 16)
+                if (n_type & 0x0e) == 0x0e and strx < strsize:
+                    end = data.find(b'\0', stroff + strx, stroff + strsize)
+                    if end > stroff + strx:
+                        defined.add(data[stroff + strx:end].decode('ascii', 'ignore'))
+        kat += size
+    return set(entries), defined
+
+
 def check_native_root(kernel, arguments, vmm_present=False):
     """Refuse the known bare-metal AMFI panic before the volume is written.
 
@@ -79,6 +122,14 @@ def check_native_root(kernel, arguments, vmm_present=False):
         if separator:
             values.setdefault(key, []).append(value)
     if '1' not in values.get('native-ufs-root', []):
+        return
+    fileset = _fileset_kernel_symbols(Path(kernel).read_bytes())
+    if fileset is not None:
+        entries, defined = fileset
+        if 'com.apple.driver.ApplePMGR' not in entries:
+            raise Error('native UFS root fileset kernel lacks com.apple.driver.ApplePMGR; AMFI will panic with No PMGR')
+        if not {'_pagani_pmgr_start', '_pagani_pmgr_published'}.issubset(defined):
+            raise Error('native UFS root fileset kernel lacks the linked Pagani Darwin 24 PMGR publisher')
         return
     if values.get('sheng-pmgr') != ['2']:
         raise Error('native UFS root boot needs exactly one sheng-pmgr=2; the unchanged target AMFI otherwise panics with No PMGR')
@@ -282,6 +333,7 @@ def build(ctx, kernel=None):
     data_report = {'kernel_sha256': sha256_file(kernel), 'payload_kernel_sha256': sha256_file(payloads / 'kernel.macho'),
                    'adt_sha256': sha256_file(payloads / 'kernel.macho.adt'), 'kernel_args': line,
                    'trust_cache_sha256': hashlib.sha256(trust).hexdigest() if trust is not None else None,
+                   'root_policies_sha256': sha256_file(policies) if policies else None,
                    'gpu_addon_sha256': sha256_file(addon) if addon else None,
                    'data_ramdisk_sha256': sha256_file(data) if data else None, 'skip_setup': bool(getattr(args, 'skip_setup', False)), 'panic_screen': bool(spec.get('panic_screen')),
                    'payload_sha256': sha256_file(image), 'payload_bytes': image.stat().st_size, 'hardware_tested': False}
