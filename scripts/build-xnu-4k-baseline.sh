@@ -266,6 +266,9 @@ fi
 if [ "${XNU_PAGANI_TOUCH:-0}" = 1 ]; then
   PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_TOUCH=1"
 fi
+if [ "${XNU_PAGANI_SMMU:-0}" = 1 ]; then
+  PERSONALITY_CFLAGS="$PERSONALITY_CFLAGS -DXNU_PAGANI_SMMU=1"
+fi
 PAGANI_HID_REPORTS=0
 PAGANI_ADSP=0
 if [ "$IOS_VERSION" = 18.0 ] && [ "${XNU_PAGANI_ADSP:-0}" = 1 ]; then
@@ -727,6 +730,12 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
     KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES $TORCH_ARCHIVE"
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $TORCH_ARCHIVE"
   fi
+  if [ "${XNU_PAGANI_SMMU:-0}" = 1 ]; then
+    SMMU_ARCHIVE=$ROOT/build/pagani-smmu/libPaganiSmmu.a
+    test -f "$SMMU_ARCHIVE"
+    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$SMMU_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $SMMU_ARCHIVE"
+  fi
   if [ "${XNU_PAGANI_BUTTONS:-0}" = 1 ]; then
     BUTTONS_ARCHIVE=$ROOT/build/pagani-input/libPaganiButtons.a
     test -f "$BUTTONS_ARCHIVE"
@@ -915,6 +924,7 @@ python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE
   "${XNU_PAGANI_BATTERY:-0}" "$ROOT/build/pagani-battery/libPaganiBattery.a" \
   "${XNU_PAGANI_HAPTICS:-0}" "$ROOT/build/pagani-haptics/libPaganiHaptics.a" \
   "${XNU_PAGANI_TORCH:-0}" "$ROOT/build/pagani-torch/libPaganiTorch.a" \
+  "${XNU_PAGANI_SMMU:-0}" "$ROOT/build/pagani-smmu/libPaganiSmmu.a" \
   "${XNU_PAGANI_BUTTONS:-0}" "$ROOT/build/pagani-input/libPaganiButtons.a" \
   "${XNU_PAGANI_TOUCH:-0}" "$ROOT/build/pagani-input/libPaganiTouch.a" \
   "$PAGANI_MOTION_HUB" "$ROOT/build/pagani-input/libPaganiMotionHub.a" \

@@ -1114,3 +1114,22 @@ dependencies = ["PaganiArmDTPlatform"]
 source_files = ["PaganiTorch.cpp", "PaganiTorchSysctl.c", "TorchCore.c", "TorchSpmi.c", "PaganiTorchBoard.h"]
 runtime_identifiers = ["pagani_torch_start", "pagani_torch_status", "pagani_torch_set", "pagani_torch_request", "pagani_torch_level"]
 build = ["{component}/scripts/build-pagani-torch.py", "--darwin24"]
+
+[[component]]
+id = "PaganiSmmu"
+kind = "driver"
+function = "OnePlus 13T SM8750 apps-smmu coordinator and native 4 KiB IOMapper for qup1-dma, adsp-sensor-dma and usb-device atop ArmSmmu4K"
+scope = "community"
+repository = "https://github.com/IssacL04/UniXNU-Pagani-Drivers.git"
+revision = "681138af70d667ff22edde57a71928797dca2674"
+path = "drivers/PaganiSmmu"
+hardware = ["OnePlus 13T PKX110", "SM8750", "MMU-500"]
+os_abi = ["ios-18.7.11-22H384"]
+board_dependencies = ["22H384 apps-smmu, qup1-dma, adsp-sensor-dma and usb-device ADT nodes", "CONFIG_XNU_PAGANI_SMMU=y links PaganiAppsSmmu and PaganiSmmuMapper"]
+verified_devices = []
+dependencies = ["ArmSmmu4K", "PaganiArmDTPlatform"]
+source_files = ["PaganiSmmuCore.h", "PaganiSmmuCore.c", "PaganiSmmu.h", "PaganiSmmu.cpp"]
+runtime_identifiers = ["PaganiAppsSmmu", "PaganiSmmuMapper", "pagani_smmu_init", "pagani_smmu_domain_create"]
+build_stage = "kernel"
+build = ["{component}/scripts/build-pagani-smmu.py"]
+outputs = ["build/pagani-smmu/libPaganiSmmu.a"]
