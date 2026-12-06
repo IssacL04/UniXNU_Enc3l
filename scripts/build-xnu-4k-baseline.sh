@@ -761,11 +761,11 @@ if [ "${XNU_SOURCE_CORECRYPTO14:-0}" = 1 ] && [ "$BOOTSTRAP" = 0 ]; then
     KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $HUB_ARCHIVE"
   fi
   if [ "$PAGANI_HID_REPORTS" = 1 ]; then
-    REPORT_ARCHIVE=$ROOT/build/pagani-input/libIOHIDReportSupport.a
-    test -f "$REPORT_ARCHIVE"
-    # Extract only members referenced by the selected HID services.
-    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES $REPORT_ARCHIVE"
-    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $REPORT_ARCHIVE"
+    HID_BINDINGS_ARCHIVE=$ROOT/build/pagani-input/libPaganiHidBindings.a
+    test -f "$HID_BINDINGS_ARCHIVE"
+    # Bind native HID subclasses to donor IOHIDFamily via late OSMetaClass registration and .original stubs.
+    KERNEL_EXTRA_ARCHIVES="$KERNEL_EXTRA_ARCHIVES -Wl,-force_load,$HID_BINDINGS_ARCHIVE"
+    KERNEL_ARCHIVE_DEPENDENCIES="$KERNEL_ARCHIVE_DEPENDENCIES $HID_BINDINGS_ARCHIVE"
   fi
   if [ "${XNU_NATIVE_UFS:-0}" = 1 ]; then
     UFS_ARCHIVE=${XNU_NATIVE_UFS_ARCHIVE:-$ROOT/build/sheng-ufs/libShengUfs.a}
@@ -929,7 +929,7 @@ python3 - "$PERSONALITY_CFLAGS" "${XNU_NATIVE_AES:-0}" "${XNU_NATIVE_AES_ARCHIVE
   "${XNU_PAGANI_TOUCH:-0}" "$ROOT/build/pagani-input/libPaganiTouch.a" \
   "$PAGANI_MOTION_HUB" "$ROOT/build/pagani-input/libPaganiMotionHub.a" \
   "$PAGANI_MOTION" "$ROOT/build/pagani-input/libPaganiMotion.a" \
-  "$PAGANI_HID_REPORTS" "$ROOT/build/pagani-input/libIOHIDReportSupport.a" \
+  "$PAGANI_HID_REPORTS" "$ROOT/build/pagani-input/libPaganiHidBindings.a" \
   "${XNU_NATIVE_UFS:-0}" "${XNU_NATIVE_UFS_ARCHIVE:-$ROOT/build/sheng-ufs/libShengUfs.a}" \
   "${XNU_NATIVE_UFS:-0}" "${XNU_NATIVE_UFS_FAMILY_ARCHIVE:-}" \
   "$ADRENO_FIRMWARE_PROBE" "$ROOT/build/adreno-firmware-probe/libAdrenoFirmwareProbe.a" \
