@@ -98,14 +98,18 @@ def symbols(names):
 
 
 # osfmk/tests/kernel_tests.c static_if_tests_setup: unconditional, one disable and one enable.
-flips = [b'_static_if_test_key_true_to_false_jump_key', b'_static_if_test_key_false_to_true_jump_key']
-present = symbols({b'_static_if_tests_setup', *flips})
+flip_sets = (
+    (b'_static_if_test_key_true_to_false_jump_key', b'_static_if_test_key_false_to_true_jump_key'),
+    (b'_key_true_to_false_jump_key', b'_key_false_to_true_jump_key'),
+)
+present = symbols({b'_static_if_tests_setup', *(name for pair in flip_sets for name in pair)})
 patched = 0
 if b'_static_if_tests_setup' in present and not header:
     # Threaded rebases keep the key's low address bits; chained kernel-cache pointers keep a 30-bit offset.
     target_mask = 0x3fffffff if chained else 0x7ffffffffff
-    keys = {(present[name] - (base if chained else 0)) & target_mask for name in flips if name in present}
-    if len(keys) != len(flips):
+    flips = next((pair for pair in flip_sets if all(name in present for name in pair)), ())
+    keys = {(present[name] - (base if chained else 0)) & target_mask for name in flips}
+    if len(keys) != 2:
         raise SystemExit('static_if test initializer present without its keys')
     entries = sections.get((b'__DATA_CONST', b'__static_if')) or sections.get((b'__BOOTDATA', b'__static_if'))
     if entries is None:
